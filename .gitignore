@@ -3,5 +3,13 @@ __pycache__/
 *.py[cod]
 
 .qa/
-
+qa-output/
 oneclick-breakpoints-*.vsix
+
+settings.json
+settings.v1.backup.json
+browser-bindings.json
+bridge.json
+instance.lock
+.env
+.env.*

@@ -1,42 +1,67 @@
-"""One shared layout and three restrained palettes."""
+"""Shared desktop design tokens. Palette IDs preserve preferences from stage 3."""
 
-THEMES = {"lilac": "雾紫 · 浅色", "graphite": "石墨 · 深色", "paper": "暖纸 · 浅色"}
+THEMES = {"paper":"暖调纸感", "forest":"自然森系", "lilac":"现代拼色", "graphite":"深色玻璃"}
+DENSITIES = {"compact":"紧凑", "comfortable":"舒适"}
+ROW_HEIGHTS = {"compact":52, "comfortable":66}
+PANEL_WIDTH = 350
+PANEL_PADDING = 14
+MAX_LIST_HEIGHT = 348
+EDGE_WIDTH = 7
+ICON_LABELS = {"auto":"自动推荐","web":"网页","code":"代码","file":"资料","chat":"对话","folder":"文件夹","app":"应用"}
 PALETTES = {
-    "lilac": ("#242033", "#6f657f", "#fcfaff", "#ffffff", "#e7deef", "#f3edf8", "#ede3f3", "#64517d", "#514365", "#943f56"),
-    "graphite": ("#f0eaf4", "#c3b6cd", "#211e29", "#282331", "#41394c", "#30283c", "#473855", "#c5a9e0", "#b9a1d1", "#ff9fae"),
-    "paper": ("#352c2a", "#73635b", "#fbf8f1", "#fffdf8", "#ebe1d3", "#f4ece0", "#eee0cf", "#785e52", "#6f554a", "#963d44"),
+    "paper": ("#352a26", "#6d584e", "#fbf6ed", "#f8eee0", "#dfd0c0", "#efe3d3", "#86513c", "#793f31", "#fff7ef"),
+    "forest": ("#23382e", "#4b6556", "#f3f5e9", "#edf1df", "#d7e0cd", "#e1e9d6", "#3e614f", "#305840", "#f4f8ea"),
+    "lilac": ("#252137", "#625872", "#faf9fc", "#f1edf5", "#e3dbe9", "#ece4f3", "#604a78", "#574168", "#fffaff"),
+    "graphite": ("#f2edf4", "#c0bdce", "#222633", "#2c3444", "#3c4354", "#343c50", "#cbb7e1", "#e1c6ee", "#231f2e"),
+}
+BADGES = {
+    "web":("#e9d6ed","#694270","#503551","#f1c9ee"),
+    "code":("#dcecdf","#2b5a43","#2e5145","#c9ead4"),
+    "file":("#f3e2c6","#704a24","#614831","#ffe2b6"),
+    "chat":("#dce9f3","#344f70","#304a66","#c9e4ff"),
+    "folder":("#f3e2c6","#704a24","#614831","#ffe2b6"),
+    "app":("#ebdfdf","#653f46","#553941","#f2cbd5"),
 }
 
 
+def badge(theme, kind):
+    light, ink, dark, bright = BADGES.get(kind, BADGES["file"])
+    return (dark, bright) if theme == "graphite" else (light, ink)
+
+
 def sheet(theme):
-    text, muted, panel, card, stroke, surface, hover, accent, solid, error = PALETTES[theme]
-    button_text = "#211a28" if theme == "graphite" else "#ffffff"
+    text, muted, panel, surface, stroke, hover, accent, solid, button = PALETTES[theme]
     return f"""
     QWidget {{ color:{text}; font: 13px 'Microsoft YaHei UI'; }}
-    QFrame#panel, QDialog, QMenu {{ background:{panel}; border:1px solid {stroke}; border-radius:17px; }}
-    QLabel#heading {{ font: 700 21px 'Segoe UI'; color:{text}; }}
-    QLabel#secondary {{ color:{muted}; font-size:12px; }}
-    QLabel#status {{ background:{surface}; border-radius:9px; padding:7px 9px; }}
-    QLabel#error {{ color:{error}; }}
-    QFrame#task {{ background:{card}; border:1px solid {stroke}; border-radius:12px; }}
-    QPushButton {{ background:{surface}; border:1px solid transparent; border-radius:8px; padding:5px 10px; }}
-    QPushButton#taskAction {{ background:transparent; text-align:left; padding:4px 10px; }}
-    QPushButton#secondaryAction {{ background:transparent; color:{muted}; }}
-    QPushButton:hover, QPushButton#taskAction:hover, QPushButton#secondaryAction:hover {{ background:{hover}; }}
+    QFrame#panel, QDialog, QMenu {{ background:{panel}; border:1px solid {stroke}; border-radius:15px; }}
+    QWidget#taskRows {{ background:{panel}; }}
+    QLabel#heading {{ font: 700 17px 'Segoe UI'; color:{text}; }}
+    QLabel#sectionHeading {{ font-weight:700; font-size:15px; }}
+    QLabel#taskTitle {{ font-weight:700; font-size:15px; }}
+    QLabel#taskSummary, QLabel#secondary {{ color:{muted}; font-size:12px; }}
+    QLabel#taskArrow {{ color:{muted}; font-size:19px; }}
+    QLabel#status {{ background:{surface}; border-radius:8px; padding:6px 8px; }}
+    QLabel#error {{ color:{accent}; }}
+    QPushButton {{ background:{surface}; border:1px solid transparent; border-radius:7px; padding:5px 9px; }}
+    QPushButton#taskAction {{ background:transparent; border:1px solid transparent; border-bottom:1px solid {stroke};
+                             border-radius:0; padding:0; }}
+    QPushButton#taskAction:hover {{ background:{surface}; border-radius:8px; }}
+    QPushButton#taskAction:pressed {{ background:{hover}; }}
+    QPushButton#secondaryAction {{ background:transparent; color:{accent}; }}
+    QPushButton:hover, QPushButton#secondaryAction:hover {{ background:{hover}; }}
     QPushButton:focus, QPushButton#taskAction:focus {{ border:1px solid {accent}; }}
     QPushButton:disabled {{ color:{muted}; }}
-    QPushButton#primary, QPushButton#orb {{ background:{solid}; color:{button_text}; font-weight:700; }}
-    QPushButton#orb {{ border-radius:16px; padding:0; font:700 21px 'Segoe UI'; }}
-    QPushButton#orb:hover, QPushButton#primary:hover {{ background:{accent}; color:{button_text}; }}
+    QPushButton#primary, QPushButton#orb {{ background:{solid}; color:{button}; font-weight:700; }}
+    QPushButton#orb {{ border-radius:13px; padding:0; font:700 20px 'Segoe UI'; }}
+    QPushButton#orb[peek="true"] {{ border-radius:3px; }}
     QLineEdit, QComboBox, QSpinBox, QKeySequenceEdit, QListWidget {{
-       background:{card}; border:1px solid {stroke}; border-radius:7px; padding:5px;
-       min-height:19px; selection-background-color:{accent}; selection-color:{button_text};
+      background:{panel}; border:1px solid {stroke}; border-radius:6px; padding:5px;
+      min-height:19px; selection-background-color:{accent}; selection-color:{button};
     }}
     QScrollArea {{ border:none; background:transparent; }}
-    QWidget#taskRows {{ background:{panel}; }}
-    QMenu::item {{ padding:6px 18px; }}
+    QMenu::item {{ padding:6px 16px; }}
     QMenu::item:selected {{ background:{hover}; color:{text}; }}
-    QTabWidget::pane {{ border:1px solid {stroke}; border-radius:8px; }}
-    QTabBar::tab {{ padding:7px 12px; background:{surface}; border-radius:6px; }}
+    QTabWidget::pane {{ border:1px solid {stroke}; border-radius:7px; }}
+    QTabBar::tab {{ padding:7px 12px; background:{surface}; border-radius:5px; }}
     QTabBar::tab:selected {{ background:{hover}; }}
     """

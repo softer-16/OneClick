@@ -153,13 +153,13 @@ class WidgetTests(unittest.TestCase):
         position = launcher.anchor
         self.assertGreater(position.y(), old_position.y())
         self.assertFalse(launcher.expanded)
-        launcher.pin.setChecked(False)
+        launcher.set_topmost(False)
         launcher.close()
         restored = Launcher(Store(self.path))
         restored.show()
         self.app.processEvents()
         self.assertEqual(restored.anchor, position)
-        self.assertFalse(restored.pin.isChecked())
+        self.assertFalse(restored.store.topmost)
         restored.close()
 
     def test_task_editor_blocks_bad_url_and_supports_edit(self):

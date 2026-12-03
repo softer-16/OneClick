@@ -7,7 +7,8 @@ from uuid import uuid4
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from . import windows
-from .storage import layout_rect, now
+from .layout import clean_layout, snapshot_custom
+from .storage import now
 
 
 class Progress(QObject):
@@ -24,7 +25,6 @@ class Progress(QObject):
         self.pending = {}
         self.request = None
         self.next_save = 0
-        self.next_layout = 0
         self.capture_until = 0
         self.last_save_error = -100
         self.publish()
@@ -56,7 +56,6 @@ class Progress(QObject):
     def used(self, task_id):
         if self.active and self.active != task_id:
             self.flush()
-            self.save_layout(self.active)
         self.active = task_id
         task = self.task(task_id)
         if task:
@@ -83,30 +82,29 @@ class Progress(QObject):
 
     def save_layout(self, task_id):
         task = self.task(task_id)
-        if not task or task["devices"]["windows"]["layout"] == "none":
+        if not task:
             return 0
-        layout = task["checkpoint"]["layout"].copy()
-        count = 0
-        for key, entry in self.claims.get(task_id, {}).items():
-            if windows.owned(*entry.claim):
-                hwnd = entry.claim[0]
-                fraction = windows.normalized_window(hwnd, windows.work_area(hwnd))
-                if layout_rect(fraction):
-                    layout[key] = fraction
-                    count += 1
-        if layout != task["checkpoint"]["layout"]:
-            if not self.save_task(task | {"checkpoint": task["checkpoint"] | {"layout": layout}}):
-                return 0
-        return count
+        config = task["devices"]["windows"]
+        preset = clean_layout(task["resources"], config.get("split"))
+        claims = {key: entry.claim for key, entry in self.claims.get(task_id, {}).items()
+                  if entry.claim and entry.layout_proven}
+        custom = snapshot_custom(preset, claims, windows.area_for_display(preset["monitor"]))
+        if custom is None:
+            self.message.emit("请先把两个已识别的任务窗口放在所选屏幕上，并避免重叠。")
+            return 0
+        device = config | {"split": preset | {"custom": custom, "swapped": False}, "layout": "split"}
+        if not self.save_task(task | {"devices": task["devices"] | {"windows": device}}):
+            return 0
+        self.message.emit("已保存当前窗口布局。")
+        return 2
 
     def manual(self, task_id):
-        count = self.save_layout(task_id)
         if not self.bridge:
-            self.message.emit(f"已读取 {count} 个任务窗口位置。捕获连接不可用，网页与编辑器进度未保存。")
+            self.message.emit("扩展暂未连接，学习进度未保存。可在设置中检查连接。")
             return
         ticket = uuid4().hex
         self.request = {"task": task_id, "ticket": ticket, "until": monotonic() + 6,
-                        "received": set(), "layout": count}
+                        "received": set()}
         self.bridge.ask(task_id, ticket)
         self.message.emit("正在读取已绑定页面和编辑器的当前位置…")
 
@@ -170,23 +168,15 @@ class Progress(QObject):
             self.next_save = moment + 1.75
         if self.request and moment >= self.request["until"]:
             count = len(self.request["received"])
-            layout = self.request["layout"]
             self.bridge.ask(None, None)
             self.request = None
-            details = "请确认扩展已连接、当前资源已绑定。" if not count else "已读取实时状态。"
-            self.message.emit(f"保存进度 · 资源 {count} 项 · 窗口位置 {layout} 项。{details}")
-        if self.active and moment >= self.next_layout:
-            self.next_layout = moment + 5
-            task = self.task(self.active)
-            if task and task["devices"]["windows"]["tracking"]:
-                self.save_layout(self.active)
+            self.message.emit(f"已保存 {count} 项学习进度。" if count else
+                              "没有读到新进度。请检查扩展连接和网页权限。")
 
     def close(self):
         self.timer.stop()
         self.tick()
         self.flush()
-        if self.active:
-            self.save_layout(self.active)
         for entries in self.claims.values():
             for entry in entries.values():
                 windows.forget(*entry.claim)

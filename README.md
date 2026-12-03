@@ -1,34 +1,34 @@
 # OneClick｜个人学习场景工作台
 
-OneClick 可以把网页、教学对话、本地文件、文件夹、VS Code 和应用组合成可继续的学习任务。
+在 Windows 桌面上一键恢复学习场景。OneClick 可以把学习网页、ChatGPT 教学对话、VS Code 位置、本地文件、文件夹和应用组合到同一场景。
 
 ## 开始使用
 
-1. 如果旧版仍在运行，从面板点「退出」，再双击 [OneClick.vbs](OneClick.vbs)。
-2. 点击悬浮入口，选择「继续」或整张任务卡。网页默认用常用的 Google Chrome 配置打开。
-3. 按需使用「捕获当前场景」或「新建任务」。已授权的扩展会把当前学习位置送到确认界面。普通窗口可选为应用入口，内部位置可手动补录。
+1. 退出正在运行的旧版 OneClick，再双击 [OneClick.vbs](OneClick.vbs)。克隆源码后首次需要 Python 3.13 和 `.venv` 中的依赖，见下方开发环境。
+2. 点悬浮入口，再点一行学习场景。场景面板立即收起。网页默认使用 Google Chrome 的现有正常配置，优先按资料在左、教学对话在右的 60:40 预设排列。
+3. 用「添加学习场景」保存正在做的事情，或手动配置地址和路径。右键场景可编辑、重新分屏、调整比例、切换显示器和明确保存自定义布局。
 
-## 第一次连接扩展
+在浏览器中混入其他标签、系统阻止前置或无法安全确认文件查看器时，OneClick 会提示需要手动切回或排放。应用会读取实际窗口边界来判断分屏结果。
 
-- 浏览器从「设置 → 扩展与连接」打开扩展管理页与文件夹。Chrome 开启开发者模式并「加载已解压的扩展程序」，选择项目内 `extensions/browser`。原来已加载该目录时，点扩展卡上的「重新加载」即可更新。
-- 在浏览器扩展中粘贴一次 OneClick 配对码。用 OneClick 打开学习网页，然后在工具栏上的 OneClick 扩展点「允许此网站自动续学」。每个需要自动跟踪的网站授权一次。任务中保持「跟踪」开启。
-- 以后点同一任务卡即可自动关联新开的标签页，按条件保存网址、标题和滚动位置。要用临时权限，可继续使用「捕获当前页」及手动绑定。可在扩展内撤销某个网站的持续授权。
-- VS Code 已安装本版时，重新打开对应的 OneClick 任务工作区即可自动关联。也可在 OneClick 设置中选择「安装 VS Code 断点扩展」。手动安装请使用交接包内的 `oneclick-breakpoints-0.3.0.vsix`。
+## 扩展与自动续学
 
-## 快捷键与外观
+- 从「设置 → 扩展与连接」打开浏览器扩展管理页，加载 `extensions/browser`。已有 OneClick 扩展时，点其扩展卡上的「重新加载」更新到本版。已配对且保留扩展数据的情况下无需重新配对。
+- 首次授权时，在 OneClick 扩展中粘贴一次配对码，并对需要自动续学的网站逐个选择「允许此网站自动续学」。任务中开启「自动保存学习进度」。
+- 网页支持保存网址、标题及可获取的滚动位置。VS Code 支持恢复已关联工作区的实际文件和光标。可用 「安装 VS Code 断点扩展」或从交接包手动安装 VSIX。浏览器临时捕获与手动补录继续可用。
+- `Ctrl+Alt+Space` 唤出面板，`Ctrl+Alt+K` 捕获当前学习场景，`Ctrl+Alt+S` 保存学习进度，可在设置里修改。
 
-- `Ctrl+Alt+Space` 唤出或收起面板，`Ctrl+Alt+K` 捕获当前场景，`Ctrl+Alt+S` 保存当前任务。可在「设置 → 快捷键」改键或清空，保存时会检查冲突。
-- 提供雾紫浅色、石墨深色、暖纸浅色。设置中还可调节入口大小和不透明度、置顶、同屏全屏避让及登录 Windows 时启动。
-- 已确认的任务窗口可沿用现有布局。若系统阻止前置，按面板提示从任务栏切回。
+## 外观与本地数据
 
-## 本机数据
+设置里可以选择「暖调纸感」「自然森系」「现代拼色」「深色玻璃」，切换紧凑和舒适密度，设置「仅桌面显示」「始终悬浮」「贴边自动隐藏」及登录 Windows 自启。仅桌面模式根据 Windows 前台状态隐藏和恢复，快捷键随时可以唤出。
 
-任务、配对信息和生成的任务工作区在 `%LOCALAPPDATA%\OneClick`。新版继续读取阶段 1 和阶段 2 的格式。首次读取 v1 先保留 `settings.v1.backup.json`。真实会话和项目路径留在本机。遇到配置损坏时，恢复前请退出 OneClick 并将当前文件另存。
+任务、扩展配对信息和生成的工作区保存在 `%LOCALAPPDATA%\OneClick`。旧版的网页与源码断点可以继续读取。每个场景的布局由预设或显式保存的自定义位置决定。
 
-## 验收资料
+## 开发和复跑
 
-- [产品要求](docs/PRODUCT_REQUIREMENTS.md) · [架构](docs/ARCHITECTURE.md) · [决策](docs/DECISIONS.md)
-- [进度](docs/PROGRESS.md) · [阶段交接](docs/HANDOFF.md) · [阶段 3 测试报告](docs/TEST_REPORT_STAGE3.md)
-- [协作规则](AGENTS.md)
+```powershell
+py -3.13 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
 
-开发环境安装与复跑命令位于测试报告。日常启动、授权和任务编辑均在界面完成。
+[设计规范](docs/DESIGN_SYSTEM.md) · [产品需求](docs/PRODUCT_REQUIREMENTS.md) · [架构](docs/ARCHITECTURE.md) · [实机测试](docs/TEST_REPORT_STAGE35.md) · [阶段交接](docs/HANDOFF.md)

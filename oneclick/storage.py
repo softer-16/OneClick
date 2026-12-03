@@ -10,6 +10,8 @@ from urllib.parse import parse_qsl, quote, urlsplit, urlunsplit
 from uuid import uuid4
 
 
+from .layout import clean_layout
+
 ROOT = Path(__file__).resolve().parents[1]
 KINDS = {"web": "LeetCode 学习", "code": "本地源码学习"}
 TYPES = {"web": "网页", "chat": "ChatGPT 对话", "file": "文件", "folder": "文件夹",
@@ -169,9 +171,13 @@ def scene(values, check_paths=False):
         if key in by_id and by_id[key]["type"] in WEB_TYPES | {"code"}:
             states[key] = checkpoint_state(by_id[key]["type"], state)
     used = values.get("last_used")
-    return dict(id=stable_id(values.get("id")), name=name, resources=items,
+    icon = values.get("icon", "auto")
+    if icon not in ("auto", "web", "code", "file", "chat", "folder", "app"):
+        icon = "auto"
+    return dict(id=stable_id(values.get("id")), name=name, resources=items, icon=icon,
                 devices={"windows": {"tracking": device.get("tracking") is True,
-                                      "layout": device.get("layout", "split") if device.get("layout") in ("split", "none") else "split"}},
+                                      "layout": device.get("layout", "split") if device.get("layout") in ("split", "none") else "split",
+                                      "split": clean_layout(items, device.get("split"))}},
                 last_used=used if isinstance(used, str) else None, checkpoint={
                     "resources": states, "layout": {key: rect for key, rect in record.get("layout", {}).items()
                                                      if key in by_id and layout_rect(rect)},
@@ -207,7 +213,10 @@ def appearance_options(data):
     size, opacity = data.get("size"), data.get("opacity")
     hotkeys = data.get("hotkeys") if isinstance(data.get("hotkeys"), dict) else {}
     return {
-        "theme": theme if theme in ("lilac", "graphite", "paper") else "lilac",
+        "theme": theme if theme in ("lilac", "graphite", "paper", "forest") else "paper",
+        "density": data.get("density") if data.get("density") in ("compact", "comfortable") else "compact",
+        "mode": data.get("mode") if data.get("mode") in ("always", "desktop", "edge") else None,
+        "edge": data.get("edge") if data.get("edge") in ("auto", "left", "right") else "auto",
         "size": size if type(size) is int and 40 <= size <= 64 else 48,
         "opacity": opacity if type(opacity) is int and 55 <= opacity <= 100 else 100,
         "fullscreen": data.get("fullscreen") is True,

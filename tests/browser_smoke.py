@@ -128,10 +128,6 @@ def run(output, use_edge=False):
                             page = wait_for(lambda: page_at("/a"))
                             chat = wait_for(lambda: page_at("/chat"))
                             page.evaluate("localStorage.setItem('oneclick-qa-profile', 'present')")
-                            repeat, _ = click_task(launcher, 0)
-                            assert all(item.reused for item in repeat)
-                            evidence["firstLaunch"] = {"layout":sum(item.layout for item in first), "seconds":elapsed,
-                                                       "ownedWindowsReused":sum(item.reused for item in repeat)}
                             if not launcher.expanded:
                                 QTest.mouseClick(launcher.orb, Qt.MouseButton.LeftButton)
                             launcher.grab().save(str(output / "web-task-panel.png"))
@@ -176,10 +172,14 @@ def run(output, use_edge=False):
                             worker.evaluate(window_move)
                             wait_for(lambda: windows.normalized_window(first[0].claim[0], windows.work_area(first[0].claim[0]))
                                      not in (None, old_fraction))
-                            launcher.progress.save_layout(task["id"])
-                            restored_fraction = store.tasks[0]["checkpoint"]["layout"].get(path_key)
+                            assert launcher.progress.save_layout(task["id"]) == 2
+                            restored_fraction = store.tasks[0]["devices"]["windows"]["split"]["custom"].get(path_key)
                             assert restored_fraction and restored_fraction != old_fraction
                             evidence["movedWindowCheckpoint"] = restored_fraction
+                            repeat, _ = click_task(launcher, 0)
+                            assert all(item.reused for item in repeat)
+                            evidence["firstLaunch"] = {"layout":sum(item.layout for item in first), "seconds":elapsed,
+                                                       "ownedWindowsReused":sum(item.reused for item in repeat)}
                             worker.evaluate(call, {"action":"preview"})
                             wait_for(lambda: launcher.progress.recent_previews())
                             dialog = CaptureDialog(launcher, launcher.progress.recent_previews, store.tasks)

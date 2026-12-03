@@ -1,12 +1,14 @@
 """The floating launcher and its local task editor."""
 
+from pathlib import Path
 from threading import Event
+from time import monotonic
 from urllib.parse import urlsplit
 
 from PySide6.QtCore import QEasingCurve, QPoint, QPropertyAnimation, QThread, QTimer, Qt, Signal
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QCursor, QGuiApplication
 from PySide6.QtWidgets import (
-    QApplication, QBoxLayout, QCheckBox, QDialog, QFrame, QGraphicsOpacityEffect, QHBoxLayout, QInputDialog, QLabel, QLayout,
+    QApplication, QBoxLayout, QDialog, QFrame, QGraphicsOpacityEffect, QHBoxLayout, QInputDialog, QLabel, QLayout,
     QMenu, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget,
 )
 
@@ -18,7 +20,8 @@ from .progress import Progress
 from .autostart import autostart_enabled, set_autostart
 from .hotkeys import Hotkeys
 from .settings_ui import Settings
-from .themes import sheet
+from .layout_ui import SplitEditor
+from .themes import EDGE_WIDTH, MAX_LIST_HEIGHT, PANEL_PADDING, PANEL_WIDTH, ROW_HEIGHTS, badge, sheet
 
 
 SIZE = 48
@@ -36,6 +39,7 @@ def label(text="", role=""):
 class Orb(QPushButton):
     moved = Signal(QPoint)
     dropped = Signal()
+    entered = Signal()
 
     def __init__(self):
         super().__init__("↗")
@@ -46,6 +50,10 @@ class Orb(QPushButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.start = None
         self.dragging = False
+
+    def enterEvent(self, event):
+        self.entered.emit()
+        super().enterEvent(event)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
@@ -105,13 +113,15 @@ class Launcher(QWidget):
         self.store = store
         self.appearance = store.appearance
         self.hidden_for_fullscreen = False
+        self.edge_peek = False
+        self.mode = self.appearance["mode"] or ("always" if store.topmost else "legacy")
         self.hotkeys = None
         self.progress = Progress(store, bridge, self)
         self.worker = None
         self.exiting = False
         self.expanded = False
         self.setWindowTitle("OneClick")
-        self.setWindowFlags(self.flags(store.topmost))
+        self.setWindowFlags(self.flags(self.mode in ('always', 'edge')))
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setStyleSheet(sheet(self.appearance['theme']))
 
@@ -121,7 +131,7 @@ class Launcher(QWidget):
         self.strip.setSizeConstraint(QLayout.SizeConstraint.SetFixedSize)
         self.panel = QFrame()
         self.panel.setObjectName("panel")
-        self.panel.setFixedWidth(342)
+        self.panel.setFixedWidth(PANEL_WIDTH)
         self.strip.addWidget(self.panel, alignment=Qt.AlignmentFlag.AlignTop)
         self.orb = Orb()
         self.orb.setFixedSize(self.appearance["size"], self.appearance["size"])
@@ -135,62 +145,45 @@ class Launcher(QWidget):
         self.orb.clicked.connect(self.toggle)
         self.orb.moved.connect(self.drag)
         self.orb.dropped.connect(self.snap)
+        self.orb.entered.connect(self.reveal_edge)
         self.orb.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.orb.customContextMenuRequested.connect(self.menu)
 
         panel = QVBoxLayout(self.panel)
-        panel.setContentsMargins(14, 12, 14, 12)
-        panel.setSpacing(10)
+        panel.setContentsMargins(PANEL_PADDING, 10, PANEL_PADDING, 11)
+        panel.setSpacing(7)
         header = QHBoxLayout()
         header.addWidget(label("OneClick", "heading"))
-        header.addStretch(1)
-        add = QPushButton("＋ 新建任务")
-        add.setObjectName("primary")
-        add.clicked.connect(lambda: self.edit_task())
+        header.addStretch()
+        settings = QPushButton("设置")
+        settings.setObjectName("secondaryAction")
+        settings.clicked.connect(self.settings_menu)
+        header.addWidget(settings)
         panel.addLayout(header)
-        actions = QHBoxLayout()
-        self.resume = QPushButton("继续上次")
-        self.resume.clicked.connect(self.resume_latest)
-        self.resume.setObjectName("primary")
-        panel.addWidget(self.resume)
-        capture = QPushButton("捕获当前场景")
-        capture.clicked.connect(self.capture_scene)
-        actions.addWidget(capture)
-        add.setObjectName("secondaryAction")
-        actions.addWidget(add)
-
+        panel.addWidget(label("学习场景", "sectionHeading"))
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.scroll.viewport().setAutoFillBackground(False)
         panel.addWidget(self.scroll)
-        panel.addLayout(actions)
         self.status = label("", "status")
         self.status.setWordWrap(True)
         self.status.hide()
         panel.addWidget(self.status)
-        self.details = label("", "secondary")
-        self.details.setWordWrap(True)
-        self.details.hide()
-        self.details_button = QPushButton("详细结果")
-        self.details_button.setCheckable(True)
-        self.details_button.toggled.connect(self.toggle_details)
-        self.details_button.hide()
-        panel.addWidget(self.details_button)
-        panel.addWidget(self.details)
-        footer = QHBoxLayout()
-        self.pin = QCheckBox("保持置顶")
-        self.pin.setChecked(store.topmost)
-        self.pin.toggled.connect(self.set_topmost)
-        footer.addWidget(self.pin)
-        footer.addStretch(1)
-        settings = QPushButton("设置")
-        settings.clicked.connect(lambda: self.settings_menu(settings.mapToGlobal(settings.rect().bottomLeft())))
-        footer.addWidget(settings)
-        quit_button = QPushButton("退出")
-        quit_button.clicked.connect(self.close)
-        footer.addWidget(quit_button)
-        panel.addLayout(footer)
+        self.fix_button = QPushButton("查看分屏设置")
+        self.fix_button.setObjectName("secondaryAction")
+        self.fix_button.clicked.connect(self.open_failed_layout)
+        self.fix_button.hide()
+        self.failed_task = None
+        self.failed_layout = False
+        panel.addWidget(self.fix_button)
+        add = QPushButton("＋ 添加学习场景")
+        add.setObjectName("secondaryAction")
+        add_menu = QMenu(add)
+        add_menu.addAction("保存我正在做的事情", self.capture_scene)
+        add_menu.addAction("手动创建学习场景", lambda: self.edit_task())
+        add.setMenu(add_menu)
+        panel.addWidget(add)
 
         self.toast = label("", "status")
         self.toast.setWindowFlags(
@@ -200,6 +193,9 @@ class Launcher(QWidget):
         self.toast.setStyleSheet(sheet(self.appearance['theme']))
         self.toast_timer = QTimer(self, singleShot=True)
         self.toast_timer.timeout.connect(self.toast.hide)
+        self.status_timer = QTimer(self, singleShot=True)
+        self.status_timer.timeout.connect(self.clear_status)
+        self.explicit_until = 0.0
 
         screen = QGuiApplication.primaryScreen().availableGeometry()
         self.anchor = (QPoint(*store.position) if store.position else
@@ -214,11 +210,13 @@ class Launcher(QWidget):
             display.availableGeometryChanged.connect(self.recheck_position)
         QGuiApplication.instance().screenRemoved.connect(self.recheck_position)
         QGuiApplication.instance().screenAdded.connect(self.screen_added)
-        self.fullscreen_timer = QTimer(self, interval=700)
-        self.fullscreen_timer.timeout.connect(self.check_fullscreen)
+        self.visibility_timer = QTimer(self, interval=400)
+        self.visibility_timer.timeout.connect(self.check_visibility)
+        self.visibility_timer.start()
+        self.edge_timer = QTimer(self, interval=620, singleShot=True)
+        self.edge_timer.timeout.connect(self.hide_edge)
         self.setWindowOpacity(self.appearance["opacity"] / 100)
-        if self.appearance["fullscreen"]:
-            self.fullscreen_timer.start()
+        self.hide_edge()
         if register_shortcuts:
             self.hotkeys = Hotkeys({"panel": self.toggle, "capture": self.capture_scene, "save": self.save_active})
             issue = self.hotkeys.apply(self.appearance["hotkeys"], allow_partial=True)
@@ -229,17 +227,51 @@ class Launcher(QWidget):
         screen.availableGeometryChanged.connect(self.recheck_position)
         self.snap(persist=False)
 
-    def check_fullscreen(self):
-        if QApplication.activeModalWidget():
+    def check_visibility(self):
+        if self.exiting or QApplication.activeModalWidget():
             return
-        hide = windows.fullscreen_on_monitor(int(self.winId()))
-        if hide and not self.hidden_for_fullscreen:
-            self.hidden_for_fullscreen = True
+        hwnd = int(self.winId())
+        full = self.appearance["fullscreen"] and windows.fullscreen_on_monitor(hwnd)
+        foreground = windows.user.GetForegroundWindow()
+        desktop_hidden = (self.mode == "desktop" and monotonic() >= self.explicit_until
+                          and not windows.desktop_surface(foreground)
+                          and foreground != hwnd)
+        hidden = full or desktop_hidden
+        if hidden and self.isVisible():
+            if self.expanded:
+                self.expanded = False
+                self.panel.hide()
+                self.reposition()
             self.toast.hide()
             self.hide()
-        elif not hide and self.hidden_for_fullscreen:
-            self.hidden_for_fullscreen = False
+        elif not hidden and self.hidden_for_fullscreen:
             self.show()
+        self.hidden_for_fullscreen = hidden
+        if self.mode == "edge" and not self.expanded and not self.edge_peek and not self.edge_timer.isActive():
+            if not self.geometry().contains(QCursor.pos()):
+                self.edge_timer.start()
+
+    def reveal_edge(self):
+        self.edge_timer.stop()
+        if self.edge_peek:
+            self.edge_peek = False
+            self.update_orb()
+
+    def hide_edge(self):
+        if self.mode == "edge" and not self.expanded and not self.orb.dragging:
+            if self.geometry().contains(QCursor.pos()):
+                return
+            self.edge_peek = True
+            self.update_orb()
+
+    def update_orb(self):
+        size = self.appearance["size"]
+        self.orb.setFixedSize(EDGE_WIDTH if self.edge_peek else size, size)
+        self.orb.setProperty("peek", self.edge_peek)
+        self.orb.setText("" if self.edge_peek else "↗")
+        self.orb.style().unpolish(self.orb)
+        self.orb.style().polish(self.orb)
+        self.reposition()
 
     def save_active(self):
         active = self.progress.active
@@ -258,7 +290,7 @@ class Launcher(QWidget):
         return flags | Qt.WindowType.WindowStaysOnTopHint if topmost else flags
 
     def screen_area(self):
-        screen = QGuiApplication.screenAt(self.anchor + QPoint(self.orb.width() // 2, self.orb.width() // 2))
+        screen = QGuiApplication.screenAt(self.anchor + QPoint(self.appearance['size'] // 2, self.appearance['size'] // 2))
         return (screen or QGuiApplication.primaryScreen()).availableGeometry()
 
     def reposition(self):
@@ -266,14 +298,19 @@ class Launcher(QWidget):
         self.strip.setDirection(QBoxLayout.Direction.LeftToRight if self.right
                                 else QBoxLayout.Direction.RightToLeft)
         self.strip.activate()
+        self.adjustSize()
         area = self.screen_area()
         x = self.anchor.x() - (self.panel.width() + GAP if visible_panel and self.right else 0)
         y = self.anchor.y()
         if visible_panel:
             y = min(y, area.bottom() - self.height() + 1 - MARGIN)
+        if self.edge_peek and not visible_panel:
+            x = area.right() - EDGE_WIDTH + 1 if self.right else area.left()
         self.move(max(area.left(), x), max(area.top(), y))
 
     def toggle(self):
+        self.explicit_until = monotonic() + 8
+        self.reveal_edge()
         if self.hidden_for_fullscreen:
             self.hidden_for_fullscreen = False
             self.show()
@@ -294,35 +331,38 @@ class Launcher(QWidget):
 
     def snap(self, persist=True):
         area = self.screen_area()
-        self.right = self.anchor.x() + self.orb.width() // 2 >= area.center().x()
-        x = area.right() - self.orb.width() + 1 - MARGIN if self.right else area.left() + MARGIN
-        y = max(area.top() + MARGIN, min(self.anchor.y(), area.bottom() - self.orb.width() + 1 - MARGIN))
+        side = self.appearance["edge"]
+        size = self.appearance["size"]
+        self.right = side == "right" or (side == "auto" and self.anchor.x() + size // 2 >= area.center().x())
+        x = area.right() - size + 1 - MARGIN if self.right else area.left() + MARGIN
+        y = max(area.top() + MARGIN, min(self.anchor.y(), area.bottom() - size + 1 - MARGIN))
         self.anchor = QPoint(x, y)
         self.reposition()
         if persist:
             self.persist(position=[x, y])
 
     def set_topmost(self, value):
-        if not self.persist(topmost=value):
-            self.pin.blockSignals(True)
-            self.pin.setChecked(self.store.topmost)
-            self.pin.blockSignals(False)
-            return
-        self.setWindowFlags(self.flags(value))
-        self.show()
-        self.reposition()
+        if self.persist(topmost=value, appearance=self.appearance | {"mode": None}):
+            self.appearance = self.store.appearance
+            self.apply_mode()
+
+    def apply_mode(self):
+        self.mode = self.appearance["mode"] or ("always" if self.store.topmost else "legacy")
+        topmost = self.mode in ("always", "edge")
+        if bool(self.windowFlags() & Qt.WindowType.WindowStaysOnTopHint) != topmost:
+            self.setWindowFlags(self.flags(topmost))
+            self.show()
+        self.edge_peek = False
+        self.update_orb()
+        self.snap(persist=False)
+        self.check_visibility()
 
     def menu(self, point):
         menu = QMenu(self)
-        toggle = menu.addAction("收起任务" if self.expanded else "展开任务")
-        toggle.triggered.connect(self.toggle)
-        pin = menu.addAction("保持置顶")
-        pin.setCheckable(True)
-        pin.setChecked(self.pin.isChecked())
-        pin.toggled.connect(self.pin.setChecked)
+        menu.addAction("收起" if self.expanded else "展开", self.toggle)
+        menu.addAction("设置", self.settings_menu)
         menu.addSeparator()
-        menu.addAction("退出", self.close)
-        menu.addAction("设置", lambda: self.settings_menu(self.orb.mapToGlobal(point)))
+        menu.addAction("退出 OneClick", self.close)
         menu.exec(self.orb.mapToGlobal(point))
 
     def persist(self, **changes):
@@ -337,63 +377,102 @@ class Launcher(QWidget):
     def ordered_tasks(self):
         return sorted(self.store.tasks, key=lambda task: task["last_used"] or "", reverse=True)
 
-    def resume_latest(self):
-        latest = next((task for task in self.ordered_tasks() if task["last_used"]), None)
-        if latest:
-            self.start_task(latest)
+    def summary_for(self, task):
+        states = task["checkpoint"]["resources"]
+        ordered = sorted(task["resources"], key=lambda item: item["type"] == "chat")
+        for item in ordered:
+            state = states.get(item["id"])
+            if state is None:
+                continue
+            if item["type"] == "code":
+                return f"{Path(state['project']).name} · {Path(state['file']).name} 第 {state['line']} 行"
+            if item["type"] in WEB_TYPES:
+                address = urlsplit(state["url"])
+                return state.get("title", "").strip() or (address.hostname or "") + address.path
+        if ordered:
+            primary = ordered[0]
+            if primary["type"] == "code":
+                return f"{Path(primary['project']).name} · {Path(primary['file']).name} 第 {primary['line']} 行"
+            return describe(primary)
+        return ""
 
     def refresh_tasks(self):
         body = QWidget()
         body.setObjectName("taskRows")
         rows = QVBoxLayout(body)
         rows.setContentsMargins(0, 0, 0, 0)
-        rows.setSpacing(6)
+        rows.setSpacing(0)
         self.start_buttons = []
-        recent = next((task for task in self.ordered_tasks() if task["last_used"]), None)
-        self.resume.setText("继续 · " + recent["name"][:24] if recent else "继续上次")
-        self.resume.setEnabled(self.worker is None and recent is not None)
+        height = ROW_HEIGHTS[self.appearance["density"]]
         for task in self.ordered_tasks():
-            card = QFrame()
-            card.setObjectName("task")
-            card.setFixedHeight(57)
-            row = QHBoxLayout(card)
-            row.setContentsMargins(4, 3, 4, 3)
-            states = task["checkpoint"]["resources"]
-            code = next((state for state in states.values() if "line" in state), None)
-            page = next((state for state in states.values() if "url" in state), None)
-            if code:
-                summary = f"{describe({'type': 'code', **code})} · {code['line']}:{code['column']}"
-            elif page:
-                address = urlsplit(page["url"])
-                summary = page.get("title", "").strip() or (address.hostname or "") + address.path
-            else:
-                summary = " · ".join(dict.fromkeys(TYPES[item["type"]] for item in task["resources"]))
-            summary = summary[:46] + ("…" if len(summary) > 46 else "")
-            start = QPushButton(f"{task['name'].replace('&', '&&')}\n{summary.replace('&', '&&')}")
+            start = QPushButton()
             start.setObjectName("taskAction")
-            start.setSizePolicy(QSizePolicy.Policy.Ignored,
-                                start.sizePolicy().verticalPolicy())
-            start.setMaximumHeight(51)
+            start.setFixedHeight(height)
             start.setAccessibleName("启动 " + task["name"])
+            start.setAccessibleDescription(self.summary_for(task))
+            start.setCursor(Qt.CursorShape.PointingHandCursor)
             start.setEnabled(self.worker is None)
             start.clicked.connect(lambda _checked=False, selected=task: self.start_task(selected))
+            start.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            start.customContextMenuRequested.connect(
+                lambda point, button=start, selected=task: self.task_menu(selected, button.mapToGlobal(point)))
+            row = QHBoxLayout(start)
+            row.setContentsMargins(7, 3, 9, 3)
+            row.setSpacing(11)
+            kind = task.get("icon", "auto")
+            if kind == "auto":
+                kind = next((item["type"] for item in task["resources"] if item["type"] != "chat"), "chat")
+            symbol = {"web":"↗","code":"‹›","file":"≡","chat":"…","folder":"▱","app":"◇"}[kind]
+            swatch = label(symbol)
+            swatch.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            swatch.setFixedSize(31, 31)
+            background, ink = badge(self.appearance["theme"], kind)
+            swatch.setStyleSheet(f"background:{background};color:{ink};border-radius:8px;font:bold 18px 'Segoe UI';")
+            row.addWidget(swatch)
+            words = QVBoxLayout()
+            words.setSpacing(1)
+            title = label(task["name"], "taskTitle")
+            summary = label(self.summary_for(task), "taskSummary")
+            for child in (title, summary):
+                child.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+                child.setToolTip(child.text())
+                child.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+                words.addWidget(child)
+            row.addLayout(words, 1)
+            arrow = label("›", "taskArrow")
+            for child in (swatch, arrow):
+                child.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            row.addWidget(arrow)
+            rows.addWidget(start)
             self.start_buttons.append(start)
-            row.addWidget(start, 1)
-            more = QPushButton("…")
-            more.setAccessibleName("管理 " + task["name"])
-            menu = QMenu(more)
-            menu.addAction("保存当前进度", lambda task_id=task["id"]: self.progress.manual(task_id))
-            menu.addAction("补录断点", lambda task_id=task["id"]: self.enter_progress(task_id))
-            menu.addAction("修改", lambda selected=task: self.edit_task(selected))
-            menu.addAction("删除", lambda selected=task: self.delete_task(selected))
-            more.setMenu(menu)
-            row.addWidget(more)
-            rows.addWidget(card)
         if not self.store.tasks:
-            rows.addWidget(label("新建任务或捕获当前场景。", "secondary"))
+            rows.addWidget(label("添加你的第一个学习场景。", "secondary"))
         rows.addStretch()
         self.scroll.setWidget(body)
-        self.scroll.setFixedHeight(max(40, min(245, len(self.store.tasks) * 63 - 6)))
+        self.scroll.setFixedHeight(max(36, min(MAX_LIST_HEIGHT, len(self.store.tasks) * height)))
+
+    def task_menu(self, task, position):
+        menu = QMenu(self)
+        menu.addAction("编辑场景", lambda: self.edit_task(task))
+        menu.addAction("分屏设置", lambda: self.edit_layout(task))
+        menu.addAction("重新分屏", lambda: self.start_task(self.progress.task(task["id"]) or task))
+        menu.addAction("保存当前布局", lambda: self.progress.save_layout(task["id"]))
+        menu.addSeparator()
+        menu.addAction("保存学习进度", lambda: self.progress.manual(task["id"]))
+        menu.addAction("补录断点", lambda: self.enter_progress(task["id"]))
+        menu.addAction("删除", lambda: self.delete_task(task))
+        menu.exec(position)
+
+    def edit_layout(self, task):
+        editor = SplitEditor(self, task["resources"], task["devices"]["windows"], describe)
+        if editor.exec() == QDialog.DialogCode.Accepted:
+            configs = task["devices"]
+            self.progress.save_task(task | {"devices": configs | {"windows": configs["windows"] | editor.result_config}})
+
+    def open_failed_layout(self):
+        task = self.progress.task(self.failed_task)
+        if task:
+            (self.edit_layout if self.failed_layout else self.edit_task)(task)
 
     def edit_task(self, task=None, captured=None, captured_state=None):
         editor = SceneEditor(self, task, captured, captured_state)
@@ -462,25 +541,13 @@ class Launcher(QWidget):
                 self.hotkeys.apply(old["hotkeys"], allow_partial=True)
             return "无法保存设置，请重试。"
         self.appearance = self.store.appearance
-        self.pin.blockSignals(True)
-        self.pin.setChecked(topmost)
-        self.pin.blockSignals(False)
-        if bool(self.windowFlags() & Qt.WindowType.WindowStaysOnTopHint) != topmost:
-            self.setWindowFlags(self.flags(topmost))
-            self.show()
-        style = sheet(appearance["theme"])
+        style = sheet(self.appearance["theme"])
         self.setStyleSheet(style)
         self.toast.setStyleSheet(style)
-        self.orb.setFixedSize(appearance["size"], appearance["size"])
-        self.setWindowOpacity(1.0 if self.expanded else appearance["opacity"] / 100)
-        if appearance["fullscreen"]:
-            self.fullscreen_timer.start()
-        else:
-            self.fullscreen_timer.stop()
-            if self.hidden_for_fullscreen:
-                self.hidden_for_fullscreen = False
-                self.show()
-        self.snap(persist=False)
+        self.setWindowOpacity(1.0 if self.expanded else self.appearance["opacity"] / 100)
+        self.apply_mode()
+        self.refresh_tasks()
+        self.reposition()
         return ""
 
     def delete_task(self, task):
@@ -493,65 +560,85 @@ class Launcher(QWidget):
                 self.refresh_tasks()
                 self.reposition()
 
-    def toggle_details(self, visible):
-        self.details.setVisible(visible)
+    def clear_status(self):
+        self.status.hide()
         self.reposition()
 
-    def set_status(self, text):
-        self.status.setText(text)
+    def set_status(self, message, persistent=False):
+        self.status.setText(message)
+        self.status.setToolTip("")
         self.status.show()
-        self.orb.setToolTip(text)
-        self.reposition()
-
-    def start_task(self, task):
-        if self.worker is not None:
-            self.set_status("任务正在启动，请等待本次结果。")
-            return
-        area = windows.work_area(int(self.winId()))
-        self.details_button.setChecked(False)
-        self.details_button.hide()
-        self.worker = LaunchThread(task, self.store.directory, area, self.progress.claims.get(task['id'], {}), self.store.browser, self, self.progress.bridge)
-        self.progress.used(task['id'])
-        self.resume.setEnabled(False)
-        self.worker.completed.connect(self.show_result)
-        self.worker.finished.connect(self.after_launch)
-        for button in self.start_buttons:
-            button.setEnabled(False)
-        if self.expanded:
-            self.toggle()
-        self.set_status("正在启动并确认任务窗口…")
-        self.orb.setText("…")
-        self.worker.start()
-
-    def show_result(self, resources):
-        if self.exiting:
-            return
-        if resources is None:
-            headline = "启动检测中断，请检查已打开的资源"
-            details = headline
+        if persistent:
+            self.status_timer.stop()
         else:
-            self.progress.remember(self.worker.task["id"], resources)
-            reused = sum(entry.reused for entry in resources)
-            requested = sum(entry.requested for entry in resources)
-            placed = sum(entry.layout for entry in resources)
-            headline = "学习场景已打开" if requested + reused == len(resources) else "有资源未打开"
-            if reused and not requested:
-                headline = "已切回任务" if any(entry.foreground for entry in resources) else "任务窗口仍在，可从任务栏切回"
-            if placed and requested + reused == len(resources):
-                headline += " · 已排布窗口"
-            details = "\n\n".join(resource.summary() for resource in resources)
-        self.set_status(headline)
-        self.details.setText(details)
-        self.details_button.show()
-        self.orb.setText("↗")
-        if not self.expanded:
-            self.toast.setText(headline)
+            self.status_timer.start(4600)
+        if not self.expanded and self.isVisible() and not self.edge_peek:
+            self.toast.setText(message)
             self.toast.adjustSize()
             area = self.screen_area()
             x = self.anchor.x() - self.toast.width() - GAP if self.right else self.anchor.x() + self.orb.width() + GAP
             self.toast.move(max(area.left(), x), self.anchor.y() + 7)
             self.toast.show()
             self.toast_timer.start(4600)
+        self.reposition()
+
+    def start_task(self, task):
+        if self.worker is not None:
+            self.set_status("正在打开学习场景。")
+            return
+        preset = task["devices"]["windows"]["split"]
+        area = windows.area_for_display(preset["monitor"])
+        self.fix_button.hide()
+        self.failed_task = None
+        self.worker = LaunchThread(task, self.store.directory, area, self.progress.claims.get(task["id"], {}),
+                                   self.store.browser, self, self.progress.bridge)
+        self.progress.used(task["id"])
+        if self.expanded:
+            self.toggle()
+        self.orb.setText("…")
+        self.worker.completed.connect(self.show_result)
+        self.worker.finished.connect(self.after_launch)
+        self.worker.start()
+
+    def show_result(self, resources):
+        if self.exiting:
+            return
+        headline = "打开场景时遇到问题，请检查已打开的资源。"
+        persistent = False
+        details = ""
+        if resources is not None:
+            task_id = self.worker.task["id"]
+            self.progress.remember(task_id, resources)
+            details = "\n".join(entry.summary() for entry in resources)
+            report = next((entry.layout_report for entry in resources if entry.layout_report), None)
+            opened = sum(entry.requested or entry.reused for entry in resources)
+            focus_missing = all(entry.reused and not entry.foreground for entry in resources)
+            if opened == len(resources):
+                headline = "已请求打开"
+            elif opened:
+                headline = "部分资源未能打开"
+            else:
+                headline = "场景资源未能打开"
+            if report and report["ok"]:
+                headline = "已分屏" if opened == len(resources) else "已分屏，部分其他资源未打开"
+            if report and not report["ok"]:
+                self.failed_task = task_id
+                self.failed_layout = True
+                self.fix_button.setText("查看分屏设置")
+                self.fix_button.show()
+                headline = report["reason"] if opened else "场景未打开。请检查资源地址或文件位置。"
+                persistent = True
+            elif opened != len(resources):
+                self.failed_task = task_id
+                self.failed_layout = False
+                self.fix_button.setText("编辑场景")
+                self.fix_button.show()
+                persistent = True
+            if focus_missing and (not report or report["ok"]):
+                headline += "，可从任务栏切回窗口"
+        self.update_orb()
+        self.set_status(headline, persistent)
+        self.status.setToolTip(details)
 
     def after_launch(self):
         self.worker.deleteLater()
@@ -569,7 +656,8 @@ class Launcher(QWidget):
             event.ignore()
         else:
             event.accept()
-            self.fullscreen_timer.stop()
+            self.visibility_timer.stop()
+            self.edge_timer.stop()
             if self.hotkeys:
                 self.hotkeys.close()
                 self.hotkeys = None

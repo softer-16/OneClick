@@ -48,7 +48,9 @@ function safeUrl(value) {
 
 async function snapshot(tab) {
   const [{result}] = await chrome.scripting.executeScript({target:{tabId:tab}, func:() => ({
-    url:location.href, title:document.title,
+    url:location.href,
+    title:globalThis.oneClickLayoutStamp?.stamp === document.title
+      ? globalThis.oneClickLayoutStamp.before : document.title,
     scroll:[Math.max(0, Math.round(window.scrollX)), Math.max(0, Math.round(window.scrollY))]
   })});
   if (!result) throw Error("此页面不支持捕获。");
@@ -204,21 +206,36 @@ async function permittedTabs() {
   return permitted;
 }
 
-async function handleFocus(lease, ticket, tab, binding) {
+async function handleFocus(lease, ticket, tab, binding, marker) {
   let success = false;
   let confirmed = false;
+  let layoutSafe = false;
   try {
     if (!(await isCurrent(await chrome.tabs.get(tab.id), binding)) ||
         (await getBinding(tab.id))?.lease !== lease || !await optionalAccess(binding)) return;
     confirmed = true;
     // Explicit task launch may select its own tab in the original window, without changing layout.
     await chrome.tabs.update(tab.id, {active:true});
-    const current = await chrome.windows.get(binding.window);
+    const current = await chrome.windows.get(binding.window, {populate:true});
+    layoutSafe = current.tabs?.length === 1 && current.tabs[0].id === tab.id;
+    if (layoutSafe && typeof marker === "string" && /^OneClick [a-f0-9]{32}$/.test(marker)) {
+      await chrome.scripting.executeScript({target:{tabId:tab.id},args:[marker],func:(stamp) => {
+        const existing = globalThis.oneClickLayoutStamp;
+        const before = existing?.stamp === document.title ? existing.before : document.title;
+        globalThis.oneClickLayoutStamp = {stamp, before};
+        document.title = stamp;
+        setTimeout(() => {
+          if (globalThis.oneClickLayoutStamp?.stamp !== stamp) return;
+          if (document.title === stamp) document.title = before;
+          delete globalThis.oneClickLayoutStamp;
+        }, 1250);
+      }}).catch(() => {});
+    }
     await chrome.windows.update(binding.window, current.state === "minimized" ? {state:"normal", focused:true} : {focused:true});
     const focused = await chrome.windows.get(binding.window);
     success = focused.focused && (await chrome.tabs.get(tab.id)).active;
   } finally {
-    await api("browser", {op:"focus", lease, ticket, success, confirmed}).catch(() => {});
+    await api("browser", {op:"focus", lease, ticket, success, confirmed, layoutSafe}).catch(() => {});
   }
 }
 
@@ -236,7 +253,7 @@ async function ensureListener() {
       }
       for (const request of response.focus) {
         const entry = candidates.get(request.lease);
-        if (entry) await handleFocus(request.lease, request.ticket, ...entry).catch(() => {});
+        if (entry) await handleFocus(request.lease, request.ticket, ...entry, request.marker).catch(() => {});
       }
       if (response.capture && response.capture !== capture) {
         capture = response.capture;

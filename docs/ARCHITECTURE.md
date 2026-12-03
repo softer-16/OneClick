@@ -59,3 +59,11 @@
 - **本地配置与手动导入导出**可先验证同一任务在不同设备上的启动模型。它的使用成本低，不能自动处理双端变更；人工往返步骤由原型试用评估。
 - **Supabase Auth + Postgres**是后续在线同步候选，当前无需创建服务。先定义字段白名单、离线更新、版本冲突及删除传播；手机或网页客户端使用Supabase publishable key 和用户会话，按账号使用 RLS 并验证不同账号互不可见、断网后可继续启动本地任务。免费方案有配额和闲置暂停，对持续可用性的影响需在决定启用时重评。 [RLS](https://supabase.com/docs/guides/database/postgres/row-level-security) · [API 密钥](https://supabase.com/docs/guides/getting-started/api-keys) · [官方价格与限制](https://supabase.com/pricing) · [变更日志](https://supabase.com/changelog.md)
 - **候选同步字段**为任务 ID、用户批准的任务名称、公开题目引用、必要进度值和版本。设备路径、可执行文件及参数、屏幕几何、私人会话地址默认在设备本地；同步时也应过滤令牌、签名链接和本机路径，禁止自动传播 Cookie、聊天正文及私人文件。两端同时进度更新先保留可恢复结果，具体冲突规则待产品方确认。
+
+## 阶段 3.5 的布局与显示架构
+
+`checkpoint.resources` 继续存放网页或源码断点。`devices.windows.split` 保存主要资源 ID、比例、左右交换、显示器与主动保存的自定义位置。旧数据中的 `checkpoint.layout` 保留兼容读取，启动忽略该字段。普通拖动和自动保存不会改写已选预设。
+
+新浏览器窗口经临时中转标记和精确的原生身份确认。已存在的浏览器窗口要通过扩展核对本机任务绑定、窗口 ID 和独占标签，再根据有效原生归属或一次性标题标记确认 Windows 窗口。VS Code 使用专用任务工作区与原生归属。分屏会复原窗口状态，转换 Windows 外框与 DWM 可见边界，记录实际边界并检查重叠、显示区域和四边误差。原生前移只作用于已确认的两扇窗口，核验再采样窗口内部的实际屏幕命中以识别遮挡。验证失败最多重试两轮，导航后仅允许一次额外纠偏。
+
+仅桌面模式读取 Windows 桌面 Shell 前台身份并控制 OneClick 自己的可见性。贴边模式缩成 7 逻辑像素的入口，离开后短暂延时折叠。显示器工作区由 Win32 提供，面板尺寸、字体和入口位置由 Qt 管理。详见 [GetWindowRect](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-getwindowrect) 和 [DwmGetWindowAttribute](https://learn.microsoft.com/windows/win32/api/dwmapi/nf-dwmapi-dwmgetwindowattribute)。

@@ -11,7 +11,7 @@ from threading import Event, Thread
 import time
 from uuid import uuid4
 
-from . import windows
+from . import layout as tiling, windows
 from .storage import atomic_json, code_paths, effective_resources, from_legacy, TYPES, WEB_TYPES
 
 
@@ -37,6 +37,8 @@ class Resource:
     foreground: bool = False
     handoff_started: float = 0.0
     has_ticket: bool = False
+    layout_proven: bool = False
+    layout_report: dict | None = None
 
     def summary(self):
         if self.reused:
@@ -227,6 +229,7 @@ def arrange(resources, baseline, area, cancelled, saved=None):
             token = secrets.randbits(48) or 1
             if resource.resource_id and windows.claim(hwnd, token):
                 resource.claim = (hwnd, pid, token)
+                resource.layout_proven = True
             fraction = (saved or {}).get(resource.resource_id)
             target = (windows.position_from_fraction(area, fraction) if area and fraction else
                       locations[resource.side] if locations and resource.side is not None else None)
@@ -267,7 +270,11 @@ def identity(item):
 def run_task(task, directory, area, cancelled, remembered=None, browser_preference="system", bridge=None):
     if "kind" in task:
         task = from_legacy(task)
-    layout = task["devices"]["windows"]["layout"] == "split"
+    config = task["devices"]["windows"]
+    layout = config["layout"] == "split"
+    preset = tiling.clean_layout(task["resources"], config.get("split"))
+    targets = tiling.planned(preset, area) if layout else {}
+    report = None
     try:
         baseline = windows.handles()
     except OSError:
@@ -289,21 +296,36 @@ def run_task(task, directory, area, cancelled, remembered=None, browser_preferen
                 continue
             record = (remembered or {}).get(item["id"])
             valid = bool(record and record.identity == outcome.identity and record.claim and windows.owned(*record.claim))
-            focused = bridge.browser.focus(task["id"], item["id"]) if bridge and kind in WEB_TYPES else None
+            marker = f"OneClick {uuid4().hex}" if item["id"] in targets and browser else None
+            focused = bridge.browser.focus(task["id"], item["id"], marker) if bridge and kind in WEB_TYPES else None
             if focused:
                 outcome.reused = outcome.window = True
                 outcome.foreground = focused is True
-                if not outcome.foreground:
+                if focused == "tab-only":
+                    outcome.issue = "目标标签仍在。共用窗口或扩展暂不支持重新分屏。"
+                elif not outcome.foreground:
                     outcome.issue = "系统未允许前置，可从任务栏切回。"
                 outcome.claim = record.claim if valid else None
+                if marker and focused != "tab-only":
+                    outcome.layout_proven = bool(outcome.claim)
+                if marker and focused != "tab-only" and not outcome.claim:
+                    candidates = windows.candidates(set(), marker, browser, False)
+                    if len(candidates) == 1:
+                        hwnd, pid = candidates[0]
+                        token = secrets.randbits(48) or 1
+                        if windows.claim(hwnd, token):
+                            outcome.claim = (hwnd, pid, token)
+                            outcome.layout_proven = True
                 continue
             # A browser without extension proof may be left alone, never switched or raised natively.
             if valid and (kind == "code" or (focused is None and kind in WEB_TYPES and record.url == outcome.url)):
                 outcome.reused, outcome.window, outcome.claim = True, True, record.claim
                 if kind == "code":
                     outcome.foreground = windows.activate_owned(*record.claim)
+                    outcome.layout_proven = True
                 if not outcome.foreground:
-                    outcome.issue = "可从任务栏切回，现有布局已保留。"
+                    outcome.issue = ("可从任务栏切回。重新分屏需要扩展确认标签页与窗口归属。"
+                                     if kind in WEB_TYPES else "可从任务栏切回。")
                 continue
             if kind in WEB_TYPES:
                 if browser and baseline is not None and handoff is None:
@@ -317,7 +339,9 @@ def run_task(task, directory, area, cancelled, remembered=None, browser_preferen
             else:
                 open_local(outcome, item)
         if baseline is not None:
-            arrange(resources, baseline, area if layout else None, cancelled, task["checkpoint"]["layout"])
+            arrange(resources, baseline, None, cancelled)
+        if targets:
+            report = tiling.apply(preset, resources, area, cancelled)
     finally:
         if handoff:
             handoff.release.set()
@@ -343,4 +367,22 @@ def run_task(task, directory, area, cancelled, remembered=None, browser_preferen
                         windows.forget(*entry.claim)
                         entry.claim = None
                     entry.issue += " 可在已打开的临时页点击「直接打开目标网页」。"
+    if report and report["ok"]:
+        actual = {entry.resource_id: windows.read_frame(entry.claim)
+                  for entry in resources if entry.resource_id in targets}
+        reason = tiling.verify(targets, actual, area)
+        claims = {entry.resource_id: entry.claim for entry in resources if entry.resource_id in targets}
+        exposed = tiling.exposure(claims, actual)
+        if reason or not all(exposed.values()):
+            report = tiling.apply(preset, resources, area, cancelled, retries=0)
+        else:
+            report["actual"] = actual
+            report["exposed"] = exposed
+    if layout and len(preset["pair"]) == 2 and not area:
+        report = {"ok": False, "reason": "所选显示器不可用，在任务布局中重新选择。"}
+    if report:
+        for entry in resources:
+            if entry.resource_id in preset["pair"]:
+                entry.layout_report = report
+                entry.layout = report["ok"]
     return resources

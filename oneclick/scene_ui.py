@@ -12,6 +12,8 @@ from PySide6.QtWidgets import (
 
 from .storage import MAX_POSITION, TYPES, WEB_TYPES, resource, scene
 from . import windows
+from .layout_ui import SplitEditor
+from .themes import ICON_LABELS
 
 
 def plain(text=""):
@@ -114,7 +116,7 @@ class SceneEditor(QDialog):
         self.items = deepcopy(self.task.get("resources", [])) + (captured or [])
         self.captured_state = captured_state or {}
         self.value = None
-        self.setWindowTitle("修改任务" if task else "新建任务")
+        self.setWindowTitle("编辑学习场景" if task else "添加学习场景")
         self.setMinimumWidth(460)
         layout = QVBoxLayout(self)
         form = QFormLayout()
@@ -126,7 +128,12 @@ class SceneEditor(QDialog):
         self.name = QLineEdit(self.task.get("name", recommendation))
         self.name.setMaxLength(60)
         self.name.setPlaceholderText("例如：今日算法练习")
-        form.addRow("任务名称", self.name)
+        form.addRow("场景名称", self.name)
+        self.icon = QComboBox()
+        for key, title in ICON_LABELS.items():
+            self.icon.addItem(title, key)
+        self.icon.setCurrentIndex(self.icon.findData(self.task.get("icon", "auto")))
+        form.addRow("图标", self.icon)
         layout.addLayout(form)
         self.resources = QListWidget()
         self.resources.itemDoubleClicked.connect(self.edit)
@@ -139,17 +146,28 @@ class SceneEditor(QDialog):
             row.addWidget(action)
         layout.addLayout(row)
         config = self.task.get("devices", {}).get("windows", {})
-        self.track = QCheckBox("跟踪已绑定的浏览器标签页和 VS Code 工作区")
+        self.split_options = config.get("split")
+        self.track = QCheckBox("自动保存学习进度")
         self.track.setChecked(config.get("tracking", not self.task))
-        self.split = QCheckBox("尝试恢复窗口布局")
+        self.split = QCheckBox("打开时自动分屏")
         self.split.setChecked(config.get("layout", "split") == "split")
         layout.addWidget(self.track)
         layout.addWidget(self.split)
+        preview = QPushButton("预览与调整分屏")
+        preview.clicked.connect(self.edit_split)
+        layout.addWidget(preview)
         self.error = plain()
         self.error.setObjectName("error")
         layout.addWidget(self.error)
         layout.addWidget(buttons(self, self.save))
         self.refresh()
+
+    def edit_split(self):
+        config = {"layout": "split" if self.split.isChecked() else "none", "split": self.split_options}
+        editor = SplitEditor(self, self.items, config, describe)
+        if editor.exec() == QDialog.DialogCode.Accepted:
+            self.split.setChecked(editor.result_config["layout"] == "split")
+            self.split_options = editor.result_config["split"]
 
     def refresh(self, row=0):
         self.resources.clear()
@@ -203,9 +221,9 @@ class SceneEditor(QDialog):
         recorded.update(self.captured_state)
         try:
             self.value = scene(self.task | {
-                "name": self.name.text(), "resources": self.items,
-                "devices": {"windows": {"tracking": self.track.isChecked(),
-                                        "layout": "split" if self.split.isChecked() else "none"}},
+                "name": self.name.text(), "icon": self.icon.currentData(), "resources": self.items,
+                "devices": self.task.get("devices", {}) | {"windows": {"tracking": self.track.isChecked(),
+                    "layout": "split" if self.split.isChecked() else "none", "split": self.split_options}},
                 "checkpoint": {"resources": recorded, "layout": old.get("layout", {})},
             })
         except (KeyError, TypeError, ValueError) as error:

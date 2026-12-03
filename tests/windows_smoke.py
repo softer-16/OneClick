@@ -16,10 +16,11 @@ from uuid import uuid4
 
 from PySide6.QtCore import QEventLoop, QTimer, Qt
 from PySide6.QtTest import QTest
+from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import QApplication, QLabel
 
 from oneclick import windows
-from oneclick.storage import Store
+from oneclick.storage import Store, atomic_json
 from oneclick.ui import Launcher
 from oneclick.scene_ui import ResourceEditor
 
@@ -75,28 +76,59 @@ class TestPages:
         self.thread.join()
 
 
+def click_native(button, launcher):
+    """Send an OS click only when it will hit our actual QA launcher."""
+    original = QCursor.pos()
+    QCursor.setPos(button.mapToGlobal(button.rect().center()))
+    QTest.qWait(55)
+    point = w.POINT()
+    windows.user.GetCursorPos(ct.byref(point))
+    actual = windows.user.WindowFromPoint(point)
+    if not actual or windows.user.GetAncestor(actual, 2) != int(launcher.winId()):
+        QCursor.setPos(original)
+        raise AssertionError("Native QA click target is obstructed.")
+    try:
+        windows.user.mouse_event(0x0002, 0, 0, 0, 0)
+        QTest.qWait(20)
+        windows.user.mouse_event(0x0004, 0, 0, 0, 0)
+        QTest.qWait(120)
+    finally:
+        QCursor.setPos(original)
+
+
 def click_task(launcher, index):
     if not launcher.expanded:
         QTest.mouseClick(launcher.orb, Qt.MouseButton.LeftButton)
     expected = len(launcher.ordered_tasks()[index]["resources"])
     button = launcher.start_buttons[index]
     tick = perf_counter()
-    QTest.mouseClick(button, Qt.MouseButton.LeftButton)
-    original = launcher.worker
-    assert original is not None and not launcher.expanded
-    assert all(not candidate.isEnabled() for candidate in launcher.start_buttons)
-    launcher.start_task(launcher.store.tasks[index])
-    assert launcher.worker is original
-    observed = []
-    original.completed.connect(observed.extend)
-    loop = QEventLoop()
-    original.finished.connect(loop.quit)
-    cutoff = QTimer(singleShot=True)
-    cutoff.timeout.connect(loop.quit)
-    cutoff.start(24000)
-    if launcher.worker is not None:
+    observed, workers = [], []
+
+    def started():
+        if launcher.worker is not None and not workers:
+            workers.append(launcher.worker)
+            launcher.worker.completed.connect(observed.extend)
+
+    launcher.progress.changed.connect(started)
+    try:
+        click_native(button, launcher)
+        if not workers and launcher.expanded:
+            click_native(launcher.start_buttons[index], launcher)
+    finally:
+        launcher.progress.changed.disconnect(started)
+    assert workers and not launcher.expanded, "Native click did not start the expected scene."
+    original = workers[0]
+    if launcher.worker is original:
+        assert all(not candidate.isEnabled() for candidate in launcher.start_buttons)
+        launcher.start_task(launcher.store.tasks[index])
+        assert launcher.worker is original
+        loop = QEventLoop()
+        original.finished.connect(loop.quit)
+        cutoff = QTimer(singleShot=True)
+        cutoff.timeout.connect(loop.quit)
+        cutoff.start(24000)
         loop.exec()
-    cutoff.stop()
+        cutoff.stop()
     if launcher.worker is not None:
         original.cancelled.set()
         original.wait()
@@ -185,8 +217,13 @@ def run(output):
                          layout=item.layout, handoff=item.redirected, issue=item.issue)
                     for item in resources
                 ], unrelated_window_unchanged=True)
+                case["split"] = next((item.layout_report for item in resources if item.layout_report), None)
                 result.append(case)
+                atomic_json(output / "native-split.json", {"cases":result})
                 print(json.dumps(case, ensure_ascii=False), flush=True)
+                if case["split"] and case["split"]["ok"]:
+                    assert all(windows.exposed_frame(entry.claim, windows.read_frame(entry.claim)) for entry in resources)
+                    app.primaryScreen().grabWindow(0).save(str(output / f"split-{name}-desktop.png"))
                 QTest.mouseClick(launcher.orb, Qt.MouseButton.LeftButton)
                 app.processEvents()
                 capture(launcher, output / f"result-{name}.png")
@@ -195,7 +232,7 @@ def run(output):
                              ensure_ascii=False), flush=True)
             sentinel.close()
             launcher.close()
-            if not all(item["request"] for case in result for item in case["resources"]):
+            if not all(case["split"] and case["split"]["ok"] and all(item["request"] for item in case["resources"]) for case in result):
                 return 1
             return 0
     finally:

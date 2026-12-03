@@ -172,7 +172,7 @@ class Bridge:
         if mode == "listen":
             return self.browser.listen(body["leases"], body.get("capture"))
         if mode == "focus":
-            self.browser.acknowledge(body["lease"], body["ticket"], body.get("success"), body.get("confirmed"))
+            self.browser.acknowledge(body["lease"], body["ticket"], body.get("success"), body.get("confirmed"), body.get("layoutSafe"))
             return {}
         raise ValueError("Unknown browser operation")
 

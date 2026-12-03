@@ -327,3 +327,132 @@ def fullscreen_on_monitor(reference):
     finally:
         if previous:
             user.SetThreadDpiAwarenessContext(previous)
+
+# Frame bounds exclude the invisible resize border. The DWM values and the
+# physical rectangle used with SetWindowPos share the same coordinate space.
+dwm = ct.WinDLL("dwmapi")
+dwm.DwmGetWindowAttribute.argtypes = [w.HWND, w.DWORD, ct.c_void_p, w.DWORD]
+user.GetShellWindow.restype = w.HWND
+user.FindWindowExW.argtypes = [w.HWND, w.HWND, w.LPCWSTR, w.LPCWSTR]
+user.FindWindowExW.restype = w.HWND
+MONITOR_CALLBACK = ct.WINFUNCTYPE(w.BOOL, w.HANDLE, w.HDC, ct.POINTER(w.RECT), w.LPARAM)
+user.EnumDisplayMonitors.argtypes = [w.HDC, ct.POINTER(w.RECT), MONITOR_CALLBACK, w.LPARAM]
+
+
+class MonitorInfoEx(ct.Structure):
+    _fields_ = MonitorInfo._fields_ + [("device", w.WCHAR * 32)]
+
+
+# Both structs share their first members and carry their size in the first field.
+user.GetMonitorInfoW.argtypes = [w.HANDLE, ct.c_void_p]
+
+
+def displays():
+    found = []
+    previous = user.SetThreadDpiAwarenessContext(w.HANDLE(-4))
+    try:
+        @MONITOR_CALLBACK
+        def visit(monitor, _dc, _rect, _param):
+            info = MonitorInfoEx()
+            info.size = ct.sizeof(info)
+            if user.GetMonitorInfoW(monitor, ct.byref(info)):
+                bounds = info.work
+                found.append((info.device, bool(info.flags & 1),
+                              (bounds.left, bounds.top, bounds.right, bounds.bottom)))
+            return True
+        user.EnumDisplayMonitors(None, None, visit, 0)
+        return sorted(found, key=lambda item: (not item[1], item[0]))
+    finally:
+        if previous:
+            user.SetThreadDpiAwarenessContext(previous)
+
+
+def area_for_display(device):
+    return next((area for name, primary, area in displays()
+                 if (device == "primary" and primary) or name == device), None)
+
+
+def frame(hwnd):
+    rect = w.RECT()
+    if not dwm.DwmGetWindowAttribute(hwnd, 9, ct.byref(rect), ct.sizeof(rect)):
+        width, height = rect.right - rect.left, rect.bottom - rect.top
+        if width > 0 and height > 0:
+            return (rect.left, rect.top, width, height)
+    return geometry(hwnd)
+
+
+def read_frame(proof):
+    if not proof or not owned(*proof):
+        return None
+    hwnd = proof[0]
+    cloaked = w.DWORD()
+    dwm.DwmGetWindowAttribute(hwnd, 14, ct.byref(cloaked), ct.sizeof(cloaked))
+    if cloaked.value or user.IsIconic(hwnd):
+        return None
+    previous = user.SetThreadDpiAwarenessContext(w.HANDLE(-4))
+    try:
+        return frame(hwnd)
+    finally:
+        if previous:
+            user.SetThreadDpiAwarenessContext(previous)
+
+
+def move_frame(proof, target, cancelled):
+    if not proof or not owned(*proof) or cancelled.is_set():
+        return False
+    hwnd = proof[0]
+    previous = user.SetThreadDpiAwarenessContext(w.HANDLE(-4))
+    try:
+        if user.IsIconic(hwnd) or user.IsZoomed(hwnd):
+            user.ShowWindowAsync(hwnd, 9)
+            deadline = time.monotonic() + .55
+            while time.monotonic() < deadline and (user.IsIconic(hwnd) or user.IsZoomed(hwnd)):
+                if cancelled.wait(.04):
+                    return False
+        if cancelled.is_set() or not owned(*proof) or user.IsIconic(hwnd) or user.IsZoomed(hwnd):
+            return False
+        visible, raw = frame(hwnd), geometry(hwnd)
+        if visible is None or raw is None:
+            return False
+        requested = tuple(value + outer - inner for value, outer, inner in zip(target, raw, visible))
+        if not owned(*proof):
+            return False
+        # HWND_TOP raises this proven normal window without taking keyboard focus.
+        return bool(user.SetWindowPos(hwnd, None, *requested, 0x0010 | 0x0200 | 0x4000))
+    finally:
+        if previous:
+            user.SetThreadDpiAwarenessContext(previous)
+
+
+def desktop_surface(hwnd=None):
+    hwnd = hwnd or user.GetForegroundWindow()
+    shell_window = user.GetShellWindow()
+    if not hwnd or not shell_window or window_pid(hwnd) != window_pid(shell_window):
+        return False
+    if hwnd == shell_window:
+        return True
+    cls = ct.create_unicode_buffer(64)
+    user.GetClassNameW(hwnd, cls, len(cls))
+    return cls.value in ("Progman", "WorkerW") and bool(user.FindWindowExW(hwnd, None, "SHELLDLL_DefView", None))
+
+user.WindowFromPoint.argtypes = [w.POINT]
+user.WindowFromPoint.restype = w.HWND
+user.GetAncestor.argtypes = [w.HWND, w.UINT]
+user.GetAncestor.restype = w.HWND
+
+
+def exposed_frame(proof, rectangle):
+    if not rectangle or not proof or not owned(*proof):
+        return False
+    x, y, width, height = rectangle
+    previous = user.SetThreadDpiAwarenessContext(w.HANDLE(-4))
+    try:
+        hits = 0
+        for relative_x, relative_y in ((.5, .5), (.25, .30), (.75, .30), (.25, .70), (.75, .70)):
+            hit = user.WindowFromPoint(w.POINT(x + int(width * relative_x), y + int(height * relative_y)))
+            if hit and (hit == proof[0] or user.GetAncestor(hit, 2) == proof[0]):
+                hits += 1
+        return hits >= 3
+    finally:
+        if previous:
+            user.SetThreadDpiAwarenessContext(previous)

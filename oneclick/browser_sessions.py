@@ -133,17 +133,17 @@ class BrowserSessions:
             self.lock.wait_for(lambda: self.closed or any(item in self.focus_requests for item in permitted)
                                or bool(self.capture and self.capture != last_capture), 8)
             permitted = set(self.leases.values()) & permitted
-            return {"focus": [{"lease": lease, "ticket": self.focus_requests[lease][0]}
+            return {"focus": [{"lease": lease, "ticket": self.focus_requests[lease][0], "marker": self.focus_requests[lease][3]}
                               for lease in permitted if lease in self.focus_requests],
                     "valid": list(permitted), "capture": self.capture if self.capture != last_capture else None}
 
-    def focus(self, task, resource):
+    def focus(self, task, resource, marker=None):
         with self.lock:
             lease = self.leases.get(self.key(task, resource))
             if not lease or monotonic() - self.live.get(lease, -100) >= 17:
                 return None
             ticket, done = token_hex(16), Event()
-            record = [ticket, done, False]
+            record = [ticket, done, None, marker]
             self.focus_requests[lease] = record
             self.lock.notify_all()
         done.wait(1.35)
@@ -152,11 +152,13 @@ class BrowserSessions:
                 self.focus_requests.pop(lease)
             return record[2]
 
-    def acknowledge(self, lease, ticket, success, confirmed=False):
+    def acknowledge(self, lease, ticket, success, confirmed=False, layout_safe=None):
         with self.lock:
             item = self.focus_requests.get(lease)
             if item and item[0] == ticket and lease in self.leases.values():
                 item[2] = True if success is True else ("background" if confirmed is True else False)
+                if item[3] and confirmed is True and layout_safe is not True:
+                    item[2] = "tab-only"
                 item[1].set()
 
     def request_capture(self, ticket):

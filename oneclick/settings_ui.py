@@ -16,7 +16,7 @@ from .autostart import autostart_enabled
 from .hotkeys import COMMANDS, DEFAULTS
 from .launch import spawn
 from .storage import ROOT
-from .themes import THEMES
+from .themes import DENSITIES, THEMES
 
 
 VSIX = "oneclick-breakpoints-0.3.0.vsix"
@@ -69,9 +69,23 @@ class Settings(QDialog):
         self.browser.addItem("跟随系统默认浏览器", "system")
         self.browser.setCurrentIndex(self.browser.findData(parent.store.browser))
         form.addRow("浏览器", self.browser)
-        self.topmost = QCheckBox("在其他窗口上方显示")
-        self.topmost.setChecked(parent.store.topmost)
-        form.addRow(self.topmost)
+        self.mode = QComboBox()
+        for key, title in (("desktop", "仅桌面显示"), ("always", "始终悬浮"), ("edge", "贴边自动隐藏")):
+            self.mode.addItem(title, key)
+        if parent.mode == "legacy":
+            self.mode.addItem("普通悬浮（旧设置）", "legacy")
+        self.mode.setCurrentIndex(self.mode.findData(parent.mode))
+        form.addRow("悬浮方式", self.mode)
+        self.edge = QComboBox()
+        for key, title in (("auto", "按拖动位置"), ("left", "靠左"), ("right", "靠右")):
+            self.edge.addItem(title, key)
+        self.edge.setCurrentIndex(self.edge.findData(appearance["edge"]))
+        form.addRow("吸附边缘", self.edge)
+        self.density = QComboBox()
+        for key, title in DENSITIES.items():
+            self.density.addItem(title, key)
+        self.density.setCurrentIndex(self.density.findData(appearance["density"]))
+        form.addRow("任务列表密度", self.density)
         self.fullscreen = QCheckBox("同屏进入全屏时隐藏入口")
         self.fullscreen.setChecked(appearance["fullscreen"])
         form.addRow(self.fullscreen)
@@ -123,6 +137,8 @@ class Settings(QDialog):
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         buttons.button(QDialogButtonBox.StandardButton.Save).setText("保存")
         buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("关闭")
+        quit_button = buttons.addButton("退出 OneClick", QDialogButtonBox.ButtonRole.ActionRole)
+        quit_button.clicked.connect(self.quit_oneclick)
         buttons.accepted.connect(self.save)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -184,14 +200,20 @@ class Settings(QDialog):
         self.proc.start(str(executable), [str(script), "--install-extension", str(package)])
         self.message.setText("正在安装 VS Code 扩展…")
 
+    def quit_oneclick(self):
+        self.reject()
+        self.app_window.close()
+
     def save(self):
-        settings = dict(theme=self.theme.currentData(), size=self.size.value(), opacity=self.opacity.value(),
+        mode = self.mode.currentData()
+        settings = dict(mode=mode, edge=self.edge.currentData(), density=self.density.currentData(),
+                        theme=self.theme.currentData(), size=self.size.value(), opacity=self.opacity.value(),
                         fullscreen=self.fullscreen.isChecked(), hotkeys={
                             action: editor.keySequence().toString(QKeySequence.SequenceFormat.PortableText)
                             for action, editor in self.shortcuts.items()
                         })
         error = self.app_window.apply_settings(settings, self.browser.currentData(),
-                                               self.topmost.isChecked(), self.autostart.isChecked())
+                                               mode in ("always", "edge"), self.autostart.isChecked())
         if error:
             self.message.setText(error)
             return
