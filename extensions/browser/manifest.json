@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "OneClick 网页断点",
+  "description": "由你主动捕获页面，并仅跟踪已绑定的标签页。",
+  "version": "0.2.0",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+Y"
+      }
+    }
+  }
+}

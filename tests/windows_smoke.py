@@ -1,0 +1,209 @@
+"""Optional Windows demo run with the normal browser and dedicated local test URLs."""
+
+from time import perf_counter, process_time
+
+START = perf_counter()
+
+import ctypes as ct
+from ctypes import wintypes as w
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Thread
+from uuid import uuid4
+
+from PySide6.QtCore import QEventLoop, QTimer, Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QLabel
+
+from oneclick import windows
+from oneclick.storage import Store
+from oneclick.ui import Launcher
+from oneclick.scene_ui import ResourceEditor
+
+
+def capture(widget, path):
+    if not widget.grab().save(str(path)):
+        raise RuntimeError("Could not save the rendered Qt window.")
+
+
+class TestPages:
+    def __init__(self):
+        self.received = set()
+        self.prefix = "/" + uuid4().hex
+        self.prefix_length = len(self.prefix)
+        allowed = {
+            self.prefix + "/problem": "OneClick QA · LeetCode 示例",
+            self.prefix + "/chat": "OneClick QA · 教学对话示例",
+            self.prefix + "/code-chat": "OneClick QA · 源码教学示例",
+        }
+        received = self.received
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path not in allowed:
+                    self.send_error(404)
+                    return
+                title = allowed[self.path]
+                body = (
+                    '<!doctype html><meta charset="utf-8">'
+                    f'<title>{title}</title><h1>{title}</h1>'
+                    '<p>这是 OneClick 本地验收页，仅用于确认任务跳转。</p>'
+                ).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                received.add(self.path)
+
+            def log_message(self, *_args):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.thread = Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True)
+        self.thread.start()
+
+    def url(self, name):
+        return f"http://127.0.0.1:{self.server.server_port}{self.prefix}/{name}"
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join()
+
+
+def click_task(launcher, index):
+    if not launcher.expanded:
+        QTest.mouseClick(launcher.orb, Qt.MouseButton.LeftButton)
+    button = launcher.start_buttons[index]
+    tick = perf_counter()
+    QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+    original = launcher.worker
+    assert original is not None and not launcher.expanded
+    assert all(not candidate.isEnabled() for candidate in launcher.start_buttons)
+    launcher.start_task(launcher.store.tasks[index])
+    assert launcher.worker is original
+    observed = []
+    original.completed.connect(observed.extend)
+    loop = QEventLoop()
+    original.finished.connect(loop.quit)
+    cutoff = QTimer(singleShot=True)
+    cutoff.timeout.connect(loop.quit)
+    cutoff.start(24000)
+    if launcher.worker is not None:
+        loop.exec()
+    cutoff.stop()
+    if launcher.worker is not None:
+        original.cancelled.set()
+        original.wait()
+        QApplication.processEvents()
+        raise RuntimeError("Task exceeded the Windows smoke test deadline.")
+    assert len(observed) == 2, "Task did not return a complete result."
+    assert all(candidate.isEnabled() for candidate in launcher.start_buttons)
+    return observed, round(perf_counter() - tick, 2)
+
+
+def memory_mib():
+    class Counters(ct.Structure):
+        _fields_ = [("size", w.DWORD), ("faults", w.DWORD)] + [
+            (name, ct.c_size_t) for name in (
+                "peak_working", "working", "peak_paged", "paged", "peak_nonpaged",
+                "nonpaged", "pagefile", "peak_pagefile", "private",
+            )
+        ]
+
+    info = Counters(size=ct.sizeof(Counters))
+    current_process = ct.windll.kernel32.GetCurrentProcess
+    current_process.restype = w.HANDLE
+    fn = ct.WinDLL("psapi").GetProcessMemoryInfo
+    fn.argtypes = [w.HANDLE, ct.POINTER(Counters), w.DWORD]
+    if not fn(current_process(), ct.byref(info), info.size):
+        raise RuntimeError("GetProcessMemoryInfo failed.")
+    return info.working / 2**20, info.private / 2**20
+
+
+def run(output):
+    app = QApplication([])
+    app.setQuitOnLastWindowClosed(False)
+    pages = TestPages()
+    try:
+        with TemporaryDirectory(prefix="OneClickQA-") as home:
+            store = Store(Path(home))
+            web, code = store.tasks
+            web["resources"][0]["url"] = pages.url("problem")
+            web["resources"][1]["url"] = pages.url("chat")
+            code.update(id=uuid4().hex)
+            code["resources"][0]["id"] = uuid4().hex
+            code["resources"][1]["url"] = pages.url("code-chat")
+            launcher = Launcher(store)
+            launcher.setWindowTitle("OneClick QA Launcher")
+            launcher.show()
+            app.processEvents()
+            startup = round((perf_counter() - START) * 1000)
+            capture(launcher, output / "launcher.png")
+            QTest.mouseClick(launcher.orb, Qt.MouseButton.LeftButton)
+            app.processEvents()
+            capture(launcher, output / "task-panel.png")
+            editor = ResourceEditor(launcher, "code")
+            editor.show()
+            app.processEvents()
+            capture(editor, output / "task-editor.png")
+            editor.close()
+            QTest.mouseClick(launcher.orb, Qt.MouseButton.LeftButton)
+
+            idle_start, idle_cpu = perf_counter(), process_time()
+            QTest.qWait(5000)
+            idle_wall = perf_counter() - idle_start
+            idle_cpu = process_time() - idle_cpu
+            working, private = memory_mib()
+            print(f"Metrics PID={os.getpid()} startup_ms={startup} idle_s={idle_wall:.2f} "
+                  f"cpu_s={idle_cpu:.4f} cpu_percent_one_core={100 * idle_cpu / idle_wall:.3f} "
+                  f"working_mib={working:.1f} private_mib={private:.1f}",
+                  flush=True)
+
+            sentinel = QLabel("专用安全测试窗口")
+            sentinel.setWindowTitle("OneClick QA sentinel")
+            sentinel.setWindowFlags(Qt.WindowType.Window)
+            sentinel.setGeometry(105, 125, 320, 170)
+            sentinel.show()
+            app.processEvents()
+            sentinel_id = int(sentinel.winId())
+            initial_geometry = windows.geometry(sentinel_id)
+            assert initial_geometry is not None
+            result = []
+            for index, name in enumerate(("web", "code")):
+                resources, elapsed = click_task(launcher, index)
+                QTest.qWait(750)
+                current = windows.geometry(sentinel_id)
+                assert sentinel.isVisible() and current == initial_geometry, "Unrelated window changed."
+                case = dict(case=name, elapsed_s=elapsed, resources=[
+                    dict(label=item.label, request=item.requested, window=item.window,
+                         layout=item.layout, handoff=item.redirected, issue=item.issue)
+                    for item in resources
+                ], unrelated_window_unchanged=True)
+                result.append(case)
+                print(json.dumps(case, ensure_ascii=False), flush=True)
+                QTest.mouseClick(launcher.orb, Qt.MouseButton.LeftButton)
+                app.processEvents()
+                capture(launcher, output / f"result-{name}.png")
+            delivered = sorted(path[pages.prefix_length:] for path in pages.received)
+            print(json.dumps({"synthetic_targets_visited": delivered, "platform": app.platformName()},
+                             ensure_ascii=False), flush=True)
+            sentinel.close()
+            launcher.close()
+            if not all(item["request"] for case in result for item in case["resources"]):
+                return 1
+            return 0
+    finally:
+        pages.close()
+
+
+if __name__ == "__main__":
+    import sys
+
+    output_directory = Path(sys.argv[1]).resolve()
+    output_directory.mkdir(parents=True, exist_ok=True)
+    sys.exit(run(output_directory))

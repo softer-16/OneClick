@@ -1,0 +1,43 @@
+{
+  "name": "oneclick-breakpoints",
+  "displayName": "OneClick 断点",
+  "version": "0.2.0",
+  "publisher": "oneclick-local",
+  "description": "仅捕获已授权的活动文件及光标位置，发送给本机 OneClick。",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "main": "./extension.js",
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "oneclick.previewEditor",
+        "title": "OneClick: 捕获当前编辑器"
+      },
+      {
+        "command": "oneclick.bindEditor",
+        "title": "OneClick: 绑定当前工作区"
+      },
+      {
+        "command": "oneclick.saveEditor",
+        "title": "OneClick: 保存当前源码断点"
+      },
+      {
+        "command": "oneclick.unbindEditor",
+        "title": "OneClick: 解除当前工作区绑定"
+      }
+    ]
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": false
+  }
+}

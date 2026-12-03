@@ -1,0 +1,43 @@
+# 开发进度
+
+## 2026-12-03 | 阶段 2 通用场景与动态续学
+
+- 交付通用资源编辑、自动捕获、手动与自动断点、任务续接、窗口复用与布局保存、Chrome 偏好、用户自启开关。保留阶段 1 项目路径、协作规则和已交付压缩包。
+- 扩展目录新增 Chrome／Edge Manifest V3 与 VS Code 插件。主要修改 `storage.py`、`launch.py`、`windows.py`、`ui.py`、`main.py`，增加 `bridge.py`、`progress.py`、`scene_ui.py` 和 `autostart.py`。测试和阶段交接文档已同步。
+- 初版验收后收紧可捕获窗口到当前屏幕，初始网址或源码项目改变时让旧绑定失效。补齐 Chrome for Testing 的真实活动标签和窗口变更证据，以及 VSIX 安装和异常分支测试。
+- Windows 双场景与 Chrome／Edge 网页续接、VS Code A 到 B 实际光标恢复均通过。通用 PDF 任务完成系统打开请求级验收。真实用户账号、正常登录启动与多屏拓扑仍待进一步体验。详见 [测试报告](TEST_REPORT_STAGE2.md)。
+
+## 2026-12-02 | 阶段 1 Windows 原型
+
+- 按已批准范围交付悬浮入口、任务配置界面、LeetCode 与本地源码两类启动、60% / 40% 尝试布局和逐项状态反馈。
+- 新增 `main.py`、`OneClick.vbs`、`oneclick/`、`requirements.txt`、`.gitignore`、`examples/` 和 `tests/`。创建项目独立 `.venv`，安装 PySide6 Essentials 6.12.1 和 Shiboken6 6.12.1。更新 README、架构、决策、进度和交接文档。
+- 初版验证后修正示例 ID、URL 控制字符校验、Qt 屏幕和锁 API、工具窗退出时的事件循环、Windows 用户浏览器关联、临时页面标记和实机测试等待方式。
+- 15 项自动化测试通过。两类真实桌面演示各确认并排布 2/2 个窗口，三个专用页面收到请求。冷进程首次渲染约 2.03 秒，启动任务约 1.68 秒和 4.39 秒。详细口径、资源数据和实机缺口见 [测试报告](TEST_REPORT_STAGE1.md)。
+- 后续待核实际账户会话、多配置文件、多屏混合 DPI、真实工作区与未保存文档的交互。当前无远端发布和云服务。
+
+## 2026-12-02 | 阶段 0 项目初始化
+
+### 已完成
+
+- 创建稳定项目目录 `%USERPROFILE%\Documents\Codex\OneClick`；检查时目标目录尚不存在。
+- 运行 `git init --initial-branch=main`，Git 返回项目自身的仓库根目录和 `main`。本轮初始化采用未提交的本地仓库，等待后续基线管理。
+- 创建七份 Markdown 文档。内容涵盖定位、协作规则、产品需求、技术可行性、进度、决策与交接。
+- 用官方资料调查 Windows 布局、浏览器与编辑器集成、iPad 入口和同步约束。当前没有产品源代码、安装的项目依赖、云服务或远端 Git 配置。
+
+### 本机实测
+
+- Windows 11 25H2 x64，内部版本 `10.0.26200.9974`，PowerShell 7.6.9。证据来自 Windows 注册表、进程环境及 Python 平台返回。Python 可解析 `User32.SetWindowPos` 符号，尚未移动任何窗口。
+- Python 3.13.12，`py` 可定位该解释器，pip 25.3。内置 `sqlite3` 对应 SQLite 3.50.4，Tk 8.6 可导入，当前解释器未找到 PySide6。
+- Node.js 24.17.0（win32 x64），npm 11.13.0（通过 `npm.cmd`），Git 2.53.0.windows.2。
+- VS Code 1.148.0 x64，`Code.exe` 文件产品版本、安装包元数据与 CLI 输出一致。`code --version` 同时报进入安装目录的 `EPERM`，即使包装命令最后返回 0，也须实测应用启动、参数传递及窗口行为。
+- `dotnet --list-sdks` 无 SDK 条目，`dotnet --list-runtimes` 发现 .NET 8.0.21 基础运行时。`winget` 可定位入口但当前进程无法执行，版本未知。CIM 查询未获访问，改用本机注册表确认系统版本。
+
+### 验收记录
+
+- 阶段 0 基线检查通过。已在指定目录从 Git 验证仓库根目录、`main`、七份未跟踪文档、空远端与引用列表，以及 `git fsck --full`。同名会话挂载目录与项目仓库是两处独立路径，本项目以后以 `%USERPROFILE%\Documents\Codex\OneClick` 为准。
+- 七份文档通过严格 UTF-8 解码、标题检查和 11 处相对链接检查。交接文件检查限于本轮七份文档，未发现凭据格式、实际 ChatGPT 会话地址或邮箱。验收后更新了 `ARCHITECTURE.md` 的苹果官方引用与 Supabase 说明，并补齐本文件和 `HANDOFF.md` 的验收记录。
+- 当前无应用可运行。悬浮交互、真实网页会话、布局、开机自启、iPad 和同步均未做端到端测试。
+
+### 下一阶段提案
+
+由产品方确认首个演示任务、浏览器及桌面模式语义后，在 Windows 上验证手动配置任务 → 同时打开题目与对话 → 尝试安全排布。补测 VS Code 路径与行列定位。待决策见 [决策记录](DECISIONS.md)。

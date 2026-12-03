@@ -1,0 +1,10 @@
+body { width:280px; margin:14px; font: 13px system-ui; color:#2e253c; background:#fbf9fd; }
+h1 { font-size:17px; margin:0 0 12px; }
+form { display:flex; gap:6px; margin-bottom:8px; }
+input, select { min-width:0; border:1px solid #ded6e8; border-radius:7px; padding:6px; }
+input { flex:1; }
+label { display:block; margin:12px 0 4px; }
+select { width:100%; }
+button { border:none; border-radius:7px; padding:7px 10px; color:#42374f; background:#ebe5f1; margin-top:4px; }
+button:hover { background:#dfd4eb; }
+#status { min-height:18px; margin-bottom:0; }

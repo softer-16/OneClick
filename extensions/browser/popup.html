@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>OneClick 网页断点</title>
+<link rel="stylesheet" href="popup.css">
+<h1>OneClick</h1>
+<form id="pairing">
+  <input id="pair" aria-label="本机配对码" type="password" placeholder="本机配对码">
+  <button type="submit">连接</button>
+</form>
+<button id="preview">捕获当前页</button>
+<label for="target">绑定的任务资源</label>
+<select id="target"></select>
+<button id="bind">绑定并保存此标签</button>
+<button id="restore">恢复已存滚动位置</button>
+<button id="unlink">解除当前标签绑定</button>
+<p id="status" aria-live="polite"></p>
+<script src="popup.js"></script>
+</html>

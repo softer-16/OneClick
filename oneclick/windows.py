@@ -1,0 +1,287 @@
+"""Small Win32 boundary for identifying and placing task-owned windows."""
+
+import ctypes as ct
+from ctypes import wintypes as w
+import os
+from pathlib import Path
+import shutil
+import time
+import winreg
+
+
+user = ct.WinDLL("user32", use_last_error=True)
+kernel = ct.WinDLL("kernel32", use_last_error=True)
+shell = ct.WinDLL("shlwapi")
+WINDOW_CALLBACK = ct.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+
+
+class MonitorInfo(ct.Structure):
+    _fields_ = [
+        ("size", w.DWORD), ("monitor", w.RECT), ("work", w.RECT), ("flags", w.DWORD),
+    ]
+
+
+user.EnumWindows.argtypes = [WINDOW_CALLBACK, w.LPARAM]
+user.IsWindowVisible.argtypes = [w.HWND]
+user.GetWindowThreadProcessId.argtypes = [w.HWND, ct.POINTER(w.DWORD)]
+user.GetWindowTextW.argtypes = [w.HWND, w.LPWSTR, ct.c_int]
+user.GetClassNameW.argtypes = [w.HWND, w.LPWSTR, ct.c_int]
+user.MonitorFromWindow.argtypes = [w.HWND, w.DWORD]
+user.MonitorFromWindow.restype = w.HANDLE
+user.GetMonitorInfoW.argtypes = [w.HANDLE, ct.POINTER(MonitorInfo)]
+user.SetThreadDpiAwarenessContext.argtypes = [w.HANDLE]
+user.SetThreadDpiAwarenessContext.restype = w.HANDLE
+user.GetWindowRect.argtypes = [w.HWND, ct.POINTER(w.RECT)]
+user.IsIconic.argtypes = [w.HWND]
+user.IsZoomed.argtypes = [w.HWND]
+user.ShowWindowAsync.argtypes = [w.HWND, ct.c_int]
+user.SetWindowPos.argtypes = [w.HWND, w.HWND, ct.c_int, ct.c_int, ct.c_int, ct.c_int, w.UINT]
+kernel.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
+kernel.OpenProcess.restype = w.HANDLE
+kernel.QueryFullProcessImageNameW.argtypes = [w.HANDLE, w.DWORD, w.LPWSTR, ct.POINTER(w.DWORD)]
+kernel.CloseHandle.argtypes = [w.HANDLE]
+shell.AssocQueryStringW.argtypes = [
+    w.DWORD, w.DWORD, w.LPCWSTR, w.LPCWSTR, w.LPWSTR, ct.POINTER(w.DWORD),
+]
+
+
+def chrome_executable():
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            with winreg.OpenKey(hive, r"Software\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe") as key:
+                path = Path(winreg.QueryValueEx(key, "")[0].strip('"'))
+            if path.name.lower() == "chrome.exe" and path.is_file():
+                return path
+        except OSError:
+            pass
+    suffix = "Google/Chrome/Application/chrome.exe"
+    for variable in ("LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)"):
+        if os.environ.get(variable):
+            path = Path(os.environ[variable]) / suffix
+            if path.is_file():
+                return path
+    return None
+
+
+def browser_executable(preference="system"):
+    if preference == "chrome":
+        chosen = chrome_executable()
+        if chosen:
+            return chosen
+    # Query the current user's HTTPS choice before the machine protocol association.
+    protocol, flags = "https", 0x1000  # ASSOCF_IS_PROTOCOL
+    try:
+        choice = r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice"
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, choice) as key:
+            protocol = winreg.QueryValueEx(key, "ProgId")[0]
+            flags = 0
+    except OSError:
+        pass
+    buffer = ct.create_unicode_buffer(4096)
+    n = w.DWORD(len(buffer))
+    result = shell.AssocQueryStringW(flags, 2, protocol, "open", buffer, ct.byref(n))
+    if result == 0 and buffer.value:
+        path = Path(buffer.value)
+        if path.is_file() and path.name.lower() in {"msedge.exe", "chrome.exe", "brave.exe"}:
+            return path
+    return None
+
+
+def code_executable():
+    launcher = shutil.which("code.cmd")
+    candidates = []
+    if launcher:
+        candidates.append(Path(launcher).parent.parent / "Code.exe")
+    for variable, suffix in (
+        ("LOCALAPPDATA", "Programs/Microsoft VS Code/Code.exe"),
+        ("ProgramFiles", "Microsoft VS Code/Code.exe"),
+        ("ProgramFiles(x86)", "Microsoft VS Code/Code.exe"),
+    ):
+        if os.environ.get(variable):
+            candidates.append(Path(os.environ[variable]) / suffix)
+    return next((path for path in candidates if path.is_file()), None)
+
+
+def handles():
+    found = set()
+
+    @WINDOW_CALLBACK
+    def visit(hwnd, _):
+        found.add(hwnd)
+        return True
+
+    if not user.EnumWindows(visit, 0):
+        raise ct.WinError(ct.get_last_error())
+    return found
+
+
+def window_pid(hwnd):
+    pid = w.DWORD()
+    user.GetWindowThreadProcessId(hwnd, ct.byref(pid))
+    return pid.value
+
+
+def process_path(pid):
+    process = kernel.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not process:
+        return None
+    try:
+        buffer = ct.create_unicode_buffer(4096)
+        n = w.DWORD(len(buffer))
+        if kernel.QueryFullProcessImageNameW(process, 0, buffer, ct.byref(n)):
+            return os.path.normcase(os.path.realpath(buffer.value))
+    finally:
+        kernel.CloseHandle(process)
+    return None
+
+
+def matches(hwnd, marker, executable, editor):
+    if not user.IsWindowVisible(hwnd):
+        return None
+    class_name = ct.create_unicode_buffer(128)
+    if not user.GetClassNameW(hwnd, class_name, len(class_name)) or class_name.value != "Chrome_WidgetWin_1":
+        return None
+    title = ct.create_unicode_buffer(1024)
+    if not user.GetWindowTextW(hwnd, title, len(title)):
+        return None
+    if editor:
+        # The exact [ID] is assigned by OneClick's generated workspace settings.
+        if f"[{marker}]" not in title.value:
+            return None
+    elif title.value != marker and not title.value.startswith(marker + " - "):
+        return None
+    pid = window_pid(hwnd)
+    if process_path(pid) == os.path.normcase(os.path.realpath(executable)):
+        return pid
+    return None
+
+
+def candidates(baseline, marker, executable, editor):
+    found = []
+    for hwnd in handles() - baseline:
+        pid = matches(hwnd, marker, executable, editor)
+        if pid:
+            found.append((hwnd, pid))
+    return found
+
+
+def work_area(hwnd):
+    # Use physical coordinates even when Qt is working in logical pixels.
+    previous = user.SetThreadDpiAwarenessContext(w.HANDLE(-4))  # PER_MONITOR_AWARE_V2
+    try:
+        monitor = user.MonitorFromWindow(hwnd, 2)  # MONITOR_DEFAULTTONEAREST
+        info = MonitorInfo(ct.sizeof(MonitorInfo))
+        if monitor and user.GetMonitorInfoW(monitor, ct.byref(info)):
+            r = info.work
+            return r.left, r.top, r.right, r.bottom
+    finally:
+        if previous:
+            user.SetThreadDpiAwarenessContext(previous)
+    return None
+
+
+def split_area(area):
+    left, top, right, bottom = area
+    width, height = right - left, bottom - top
+    first = round(width * 0.6)
+    return (left, top, first, height), (left + first, top, width - first, height)
+
+
+def geometry(hwnd):
+    rectangle = w.RECT()
+    if user.GetWindowRect(hwnd, ct.byref(rectangle)):
+        return (rectangle.left, rectangle.top, rectangle.right - rectangle.left,
+                rectangle.bottom - rectangle.top)
+    return None
+
+
+def place(hwnd, position, still_owned, cancelled):
+    previous = user.SetThreadDpiAwarenessContext(w.HANDLE(-4))
+    try:
+        if cancelled.is_set() or not still_owned() or user.IsIconic(hwnd):
+            return False
+        if user.IsZoomed(hwnd):
+            user.ShowWindowAsync(hwnd, 9)  # SW_RESTORE
+            until = time.monotonic() + 0.7
+            while user.IsZoomed(hwnd) and time.monotonic() < until:
+                if cancelled.wait(0.05):
+                    return False
+        if cancelled.is_set() or not still_owned() or user.IsZoomed(hwnd) or user.IsIconic(hwnd):
+            return False
+        # Keep the existing activation and z-order. Update the target window asynchronously.
+        flags = 0x0010 | 0x0004 | 0x0200 | 0x4000
+        if not user.SetWindowPos(hwnd, None, *position, flags):
+            return False
+        until = time.monotonic() + 0.75
+        while time.monotonic() < until and not cancelled.is_set():
+            actual = geometry(hwnd)
+            if actual and all(abs(a - b) <= 3 for a, b in zip(actual, position)):
+                return True
+            cancelled.wait(0.05)
+        return False
+    finally:
+        if previous:
+            user.SetThreadDpiAwarenessContext(previous)
+
+# Windows discards this property when the verified window is destroyed.
+user.SetPropW.argtypes = [w.HWND, w.LPCWSTR, w.HANDLE]
+user.GetPropW.argtypes = [w.HWND, w.LPCWSTR]
+user.GetPropW.restype = w.HANDLE
+user.RemovePropW.argtypes = [w.HWND, w.LPCWSTR]
+user.RemovePropW.restype = w.HANDLE
+PROPERTY = "OneClick.TaskOwner.v2"
+
+
+def claim(hwnd, token):
+    return bool(user.SetPropW(hwnd, PROPERTY, token))
+
+
+def owned(hwnd, pid, token):
+    return (user.GetPropW(hwnd, PROPERTY) == token and window_pid(hwnd) == pid
+            and bool(user.IsWindowVisible(hwnd)))
+
+
+def forget(hwnd, pid, token):
+    if owned(hwnd, pid, token):
+        user.RemovePropW(hwnd, PROPERTY)
+
+
+def normalized_window(hwnd, area):
+    previous = user.SetThreadDpiAwarenessContext(w.HANDLE(-4))
+    try:
+        if user.IsIconic(hwnd) or user.IsZoomed(hwnd):
+            return None
+        current = geometry(hwnd)
+        if not current or not area:
+            return None
+        x, y, width, height = current
+        left, top, right, bottom = area
+        w_, h_ = right - left, bottom - top
+        if not w_ or not h_ or x < left - 8 or y < top - 8 or x + width > right + 8 or y + height > bottom + 8:
+            return None
+        x, y = max(0, x - left), max(0, y - top)
+        return [round(r, 5) for r in (x / w_, y / h_, min(width, w_ - x) / w_, min(height, h_ - y) / h_)]
+    finally:
+        if previous:
+            user.SetThreadDpiAwarenessContext(previous)
+
+
+def position_from_fraction(area, fraction):
+    left, top, right, bottom = area
+    width, height = right - left, bottom - top
+    x, y, w_, h_ = fraction
+    return left + round(x * width), top + round(y * height), round(w_ * width), round(h_ * height)
+
+
+def visible_scene_windows(our_pid, reference=None):
+    monitor = user.MonitorFromWindow(reference, 2) if reference else None
+    items = []
+    for hwnd in handles():
+        if not user.IsWindowVisible(hwnd) or window_pid(hwnd) == our_pid:
+            continue
+        if monitor and user.MonitorFromWindow(hwnd, 0) != monitor:
+            continue
+        title = ct.create_unicode_buffer(512)
+        if user.GetWindowTextW(hwnd, title, len(title)) and title.value != "Program Manager":
+            items.append((hwnd, window_pid(hwnd), title.value))
+    return sorted(items, key=lambda item: item[2].casefold())[:80]

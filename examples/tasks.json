@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "tasks": [
+    {
+      "id": "86a20ed8668842f690cb6aba70d1f69e",
+      "kind": "web",
+      "name": "两数之和 · 演示",
+      "problem_url": "https://leetcode.cn/problems/two-sum/",
+      "chat_url": "https://chatgpt.com/"
+    },
+    {
+      "id": "530947eba8ae4f83b918d5b7cf2ada1e",
+      "kind": "code",
+      "name": "读源码 · 演示",
+      "project": "examples",
+      "file": "sample.py",
+      "line": 5,
+      "column": 9,
+      "chat_url": "https://chatgpt.com/"
+    }
+  ]
+}
