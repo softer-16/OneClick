@@ -17,7 +17,7 @@ async function api(endpoint, body) {
   return new Promise((resolve, reject) => {
     const headers = {Authorization:"Bearer " + pair.token};
     if (data) Object.assign(headers, {"Content-Type":"application/json", "Content-Length":data.length});
-    const req = http.request({host:"127.0.0.1", port:pair.port, path:"/v2/" + endpoint,
+    const req = http.request({host:"127.0.0.1", port:pair.port, path:"/v2/" + endpoint + (endpoint === "control" ? "?client=vscode" : ""),
                               method:data ? "POST" : "GET", headers}, response => {
       let text = "";
       response.setEncoding("utf8");
@@ -54,7 +54,9 @@ function snapshot() {
 function defaultBinding() {
   const workspace = vscode.workspace.workspaceFile?.fsPath;
   const match = workspace && /^([a-f0-9]{32})-([a-f0-9]{32})\.code-workspace$/.exec(path.basename(workspace));
-  if (!match || path.basename(path.dirname(workspace)) !== "workspaces") return null;
+  const pairFile = process.env.ONECLICK_BRIDGE_FILE || path.join(process.env.LOCALAPPDATA || "", "OneClick", "bridge.json");
+  const workspaceDir = path.join(path.dirname(pairFile), "workspaces");
+  if (!match || path.resolve(path.dirname(workspace)).toLowerCase() !== path.resolve(workspaceDir).toLowerCase()) return null;
   return {task:match[1], resource:match[2]};
 }
 
@@ -62,6 +64,7 @@ function activate(context) {
   let timer;
   let busy = false;
   let last = "";
+  let seenCapture;
   const binding = () => {
     const chosen = context.workspaceState.get("oneclick.binding");
     return chosen === false ? null : (chosen || defaultBinding());
@@ -85,6 +88,10 @@ function activate(context) {
       const target = control.targets.find(item => item.type === "code" && item.task === selected.task &&
                                                    item.resource === selected.resource);
       if (!target) return;
+      if (control.capture && control.capture !== seenCapture) {
+        await submit("preview");
+        seenCapture = control.capture;
+      }
       const ticket = control.request?.task === selected.task ? control.request.ticket : null;
       if (!target.tracking && !ticket) return;
       const state = snapshot();
@@ -139,8 +146,10 @@ function activate(context) {
   context.subscriptions.push(vscode.window.onDidChangeActiveTextEditor(changed),
     vscode.window.onDidChangeTextEditorSelection(changed),
     vscode.window.onDidChangeTextEditorVisibleRanges(changed));
+  const status = setInterval(() => api("control").catch(() => {}), 29000);
+  api("control").catch(() => {});
   const tick = setInterval(follow, 1800);
-  context.subscriptions.push({dispose() { clearInterval(tick); clearTimeout(timer); }});
+  context.subscriptions.push({dispose() { clearInterval(tick); clearInterval(status); clearTimeout(timer); }});
   return {snapshot};
 }
 

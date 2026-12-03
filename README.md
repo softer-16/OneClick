@@ -1,40 +1,34 @@
 # OneClick｜个人学习场景工作台
 
-OneClick 把网页、教学对话、本地文件、文件夹、VS Code 和应用组合成可继续的学习任务。Windows 入口支持拖动、吸附、保持置顶和开机自启。
+OneClick 可以把网页、教学对话、本地文件、文件夹、VS Code 和应用组合成可继续的学习任务。
 
-## 启动和使用
+## 开始使用
 
-1. 如果阶段 1 仍在运行，从原面板点击「退出」。然后双击 [OneClick.vbs](OneClick.vbs)，当前电脑已有项目虚拟环境。
-2. 点击悬浮图标，选择任务卡片或「继续上次」。在「新建任务」中按需添加和排序资源。
-3. 网页优先使用 Google Chrome，沿用其正常配置。可在「设置 → 网页打开方式」改为跟随 Windows 默认浏览器。
-4. 「捕获当前场景」可复核扩展提供的网页和编辑器快照，也可从同屏可见窗口选择应用。无法获取内部状态时可以手动补充。
-5. 在任务的「…」菜单选择「保存当前进度」。扩展连接并绑定后会读取实时状态。没有扩展时可选「补录断点」，原始地址和路径仍会保留。
-6. 在任务编辑中开启「跟踪」，已绑定的网页和工作区才会后台更新。程序退出或切换任务时尽可能保存已经收到的状态。
+1. 如果旧版仍在运行，从面板点「退出」，再双击 [OneClick.vbs](OneClick.vbs)。
+2. 点击悬浮入口，选择「继续」或整张任务卡。网页默认用常用的 Google Chrome 配置打开。
+3. 按需使用「捕获当前场景」或「新建任务」。已授权的扩展会把当前学习位置送到确认界面。普通窗口可选为应用入口，内部位置可手动补录。
 
-## 启用扩展
+## 第一次连接扩展
 
-- **Chrome** 打开 `chrome://extensions`，启用开发者模式，选择「加载已解压的扩展程序」，选 [extensions/browser](extensions/browser/manifest.json) 所在目录。点击浏览器工具栏的 OneClick，从桌面「设置」复制配对码并连接。打开要记录的标签页，在扩展中选择任务资源，点击「绑定并保存此标签」。Edge 可在 `edge://extensions` 使用相同步骤。
-- **VS Code** 在扩展视图右上角菜单选「从 VSIX 安装」，选择交接包内的 `oneclick-breakpoints-0.2.0.vsix`。从 OneClick 启动的任务工作区会使用任务身份。已有工作区可从命令面板运行「OneClick: 绑定当前工作区」。随时可以运行「OneClick: 保存当前源码断点」。
-- **从已打开的内容建任务** 可在浏览器扩展点「捕获当前页」，或在 VS Code 命令面板运行「OneClick: 捕获当前编辑器」。然后到 OneClick 点「捕获当前场景」刷新、勾选并确认。
+- 浏览器从「设置 → 扩展与连接」打开扩展管理页与文件夹。Chrome 开启开发者模式并「加载已解压的扩展程序」，选择项目内 `extensions/browser`。原来已加载该目录时，点扩展卡上的「重新加载」即可更新。
+- 在浏览器扩展中粘贴一次 OneClick 配对码。用 OneClick 打开学习网页，然后在工具栏上的 OneClick 扩展点「允许此网站自动续学」。每个需要自动跟踪的网站授权一次。任务中保持「跟踪」开启。
+- 以后点同一任务卡即可自动关联新开的标签页，按条件保存网址、标题和滚动位置。要用临时权限，可继续使用「捕获当前页」及手动绑定。可在扩展内撤销某个网站的持续授权。
+- VS Code 已安装本版时，重新打开对应的 OneClick 任务工作区即可自动关联。也可在 OneClick 设置中选择「安装 VS Code 断点扩展」。手动安装请使用交接包内的 `oneclick-breakpoints-0.3.0.vsix`。
 
-网页跨来源时浏览器会撤销临时权限，需要在新来源主动绑定。关闭或重开标签后，已保存断点仍可恢复，新标签需要再次绑定才继续自动跟踪。同网址可以在扩展内按需恢复已存滚动位置。
+## 快捷键与外观
 
-## 本机数据和恢复
+- `Ctrl+Alt+Space` 唤出或收起面板，`Ctrl+Alt+K` 捕获当前场景，`Ctrl+Alt+S` 保存当前任务。可在「设置 → 快捷键」改键或清空，保存时会检查冲突。
+- 提供雾紫浅色、石墨深色、暖纸浅色。设置中还可调节入口大小和不透明度、置顶、同屏全屏避让及登录 Windows 时启动。
+- 已确认的任务窗口可沿用现有布局。若系统阻止前置，按面板提示从任务栏切回。
 
-任务、配对信息和生成的任务工作区位于 `%LOCALAPPDATA%\OneClick`。首次打开 v1 配置时会先保留 `settings.v1.backup.json`。配置损坏时应用会提示，原文件保留。恢复备份前先退出 OneClick，并保留当前文件副本。开机自启默认关闭，开关只操作当前 Windows 用户的 OneClick 启动项。
+## 本机数据
 
-## 开发与复跑
+任务、配对信息和生成的任务工作区在 `%LOCALAPPDATA%\OneClick`。新版继续读取阶段 1 和阶段 2 的格式。首次读取 v1 先保留 `settings.v1.backup.json`。真实会话和项目路径留在本机。遇到配置损坏时，恢复前请退出 OneClick 并将当前文件另存。
 
-```powershell
-py -3.13 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
-```
+## 验收资料
 
+- [产品要求](docs/PRODUCT_REQUIREMENTS.md) · [架构](docs/ARCHITECTURE.md) · [决策](docs/DECISIONS.md)
+- [进度](docs/PROGRESS.md) · [阶段交接](docs/HANDOFF.md) · [阶段 3 测试报告](docs/TEST_REPORT_STAGE3.md)
 - [协作规则](AGENTS.md)
-- [产品需求](docs/PRODUCT_REQUIREMENTS.md)
-- [技术架构](docs/ARCHITECTURE.md)
-- [开发进度](docs/PROGRESS.md)
-- [决策记录](docs/DECISIONS.md)
-- [阶段交接](docs/HANDOFF.md)
-- [阶段 2 测试报告](docs/TEST_REPORT_STAGE2.md)
+
+开发环境安装与复跑命令位于测试报告。日常启动、授权和任务编辑均在界面完成。

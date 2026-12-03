@@ -35,5 +35,17 @@ async function run() {
     proof.automaticPosition = clean(api.snapshot());
   }
   await fs.writeFile(process.env.ONECLICK_QA_RESULT, JSON.stringify(proof, null, 2));
+  if (expected.switchCheck) {
+    const flag = process.env.ONECLICK_QA_RESULT + ".resume";
+    let ready = false;
+    for (let attempt = 0; attempt < 150; attempt++) {
+      try { await fs.access(flag); ready = true; break; } catch {}
+      await delay(200);
+    }
+    assert(ready, "Desktop switch did not return to VS Code.");
+    proof.actualEditorAfterSwitch = clean(api.snapshot());
+    assert.deepEqual(proof.actualEditorAfterSwitch, {file:"sample_b.py", line:8, column:12});
+    await fs.writeFile(process.env.ONECLICK_QA_RESULT + ".returned", JSON.stringify(proof, null, 2));
+  }
 }
 exports.run = run;

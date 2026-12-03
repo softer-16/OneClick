@@ -7,6 +7,10 @@ from queue import Empty, Full, Queue
 import re
 import secrets
 from threading import Lock, Thread
+from time import monotonic
+from urllib.parse import urlsplit, parse_qs
+
+from .browser_sessions import BrowserSessions, capture_address, origin
 
 from .storage import atomic_json, checkpoint_state, stable_id, TYPES, WEB_TYPES
 
@@ -27,6 +31,9 @@ class Bridge:
         except (ValueError, OSError, TypeError, KeyError):
             self.token = secrets.token_urlsafe(32)
         self.lock = Lock()
+        self.browser = BrowserSessions(directory)
+        self.last_seen = {}
+        self.capture = None
         self.targets = []
         self.request = None
         self.events = Queue(maxsize=128)
@@ -66,7 +73,7 @@ class Bridge:
                 return False
 
             def do_OPTIONS(self):
-                if not self.local_host() or not self.origin() or self.path not in ("/v2/control", "/v2/events"):
+                if not self.local_host() or not self.origin() or urlsplit(self.path).path not in ("/v2/control", "/v2/events", "/v2/browser"):
                     self.answer(403)
                     return
                 self.send_response(204)
@@ -79,24 +86,36 @@ class Bridge:
             def do_GET(self):
                 if not self.authorized():
                     return
-                if self.path != "/v2/control":
+                route = urlsplit(self.path)
+                if route.path != "/v2/control":
                     self.answer(404)
                     return
+                peer = parse_qs(route.query).get("client", [""])[0]
                 with bridge.lock:
-                    payload = {"targets": bridge.targets, "request": bridge.request}
+                    if peer in ("browser", "vscode"):
+                        bridge.last_seen[peer] = monotonic()
+                    targets = [target for target in bridge.targets
+                               if (peer != "browser" or target["type"] in WEB_TYPES)
+                               and (peer != "vscode" or target["type"] == "code")]
+                    payload = {"targets": targets, "request": bridge.request, "capture": bridge.capture}
                 self.answer(200, payload)
 
             def do_POST(self):
                 if not self.authorized():
                     return
-                if self.path != "/v2/events":
+                if self.path not in ("/v2/events", "/v2/browser"):
                     self.answer(404)
                     return
                 try:
                     length = int(self.headers.get("Content-Length", 0))
                     if not 1 <= length <= MAX_BODY or self.headers.get_content_type() != "application/json":
                         raise ValueError
-                    event = bridge.normalize(json.loads(self.rfile.read(length)))
+                    body = json.loads(self.rfile.read(length))
+                    if self.path == "/v2/browser":
+                        payload = bridge.browser_command(body)
+                        self.answer(200, payload)
+                        return
+                    event = bridge.normalize(body)
                     bridge.events.put_nowait(event)
                 except Full:
                     self.answer(429)
@@ -132,12 +151,39 @@ class Bridge:
                     entry = {"task": task["id"], "resource": item["id"], "type": item["type"],
                              "label": task["name"] + " · " + item.get("name", TYPES[item["type"]]),
                              "tracking": task["devices"]["windows"]["tracking"]}
-                    if item["type"] in WEB_TYPES and "scroll" in checkpoint:
-                        entry["scroll"] = checkpoint["scroll"]
-                        entry["url"] = checkpoint["url"]
+                    if item["type"] in WEB_TYPES:
+                        entry["origin"] = origin(item["url"])
+                        if "scroll" in checkpoint:
+                            entry["scroll"] = checkpoint["scroll"]
+                            entry["url"] = checkpoint["url"]
                     public.append(entry)
+        self.browser.publish(public)
         with self.lock:
             self.targets = public
+
+    def browser_command(self, body):
+        mode = body["op"]
+        with self.lock:
+            self.last_seen["browser"] = monotonic()
+        if mode == "claim":
+            return self.browser.claim(stable_id(body["ticket"]), body["marker"])
+        if mode == "manual":
+            return {"lease": self.browser.bind_manual(stable_id(body["task"]), stable_id(body["resource"]))}
+        if mode == "listen":
+            return self.browser.listen(body["leases"], body.get("capture"))
+        if mode == "focus":
+            self.browser.acknowledge(body["lease"], body["ticket"], body.get("success"), body.get("confirmed"))
+            return {}
+        raise ValueError("Unknown browser operation")
+
+    def connected(self, peer):
+        with self.lock:
+            return monotonic() - self.last_seen.get(peer, -100) < 65
+
+    def ask_capture(self, ticket):
+        with self.lock:
+            self.capture = ticket
+        self.browser.request_capture(ticket)
 
     def ask(self, task_id, ticket):
         with self.lock:
@@ -154,6 +200,8 @@ class Bridge:
         body = event["state"]
         if not isinstance(body, dict) or any(not isinstance(key, str) for key in body):
             raise ValueError
+        if source == "browser":
+            body = body | {"url": capture_address(body["url"])}
         eligible = WEB_TYPES if source == "browser" else {"code"}
         if mode == "preview":
             kind = "web" if source == "browser" else "code"
@@ -164,9 +212,12 @@ class Bridge:
                            if item["task"] == task_id and item["resource"] == resource_id), None)
         if not target or target["type"] not in eligible or (mode == "auto" and not target["tracking"]):
             raise ValueError
+        state = checkpoint_state(target["type"], body)
+        if source == "browser" and not self.browser.accepts(task_id, resource_id, event.get("lease"), state["url"]):
+            raise ValueError("Browser binding no longer current")
         ticket = event.get("ticket")
         return {"source": source, "mode": mode, "task": task_id, "resource": resource_id,
-                "type": target["type"], "state": checkpoint_state(target["type"], body),
+                "type": target["type"], "state": state, "lease": event.get("lease"),
                 "ticket": None if ticket is None else stable_id(ticket)}
 
     def drain(self):
@@ -177,6 +228,7 @@ class Bridge:
                 break
 
     def close(self):
+        self.browser.close()
         self.server.shutdown()
         self.server.server_close()
         self.thread.join()

@@ -1,7 +1,7 @@
 {
   "name": "oneclick-breakpoints",
   "displayName": "OneClick 断点",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "oneclick-local",
   "description": "仅捕获已授权的活动文件及光标位置，发送给本机 OneClick。",
   "engines": {

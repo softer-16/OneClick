@@ -285,3 +285,45 @@ def visible_scene_windows(our_pid, reference=None):
         if user.GetWindowTextW(hwnd, title, len(title)) and title.value != "Program Manager":
             items.append((hwnd, window_pid(hwnd), title.value))
     return sorted(items, key=lambda item: item[2].casefold())[:80]
+
+user.GetForegroundWindow.restype = w.HWND
+user.SetForegroundWindow.argtypes = [w.HWND]
+
+
+def activate_owned(hwnd, pid, token):
+    if not owned(hwnd, pid, token):
+        return False
+    if user.IsIconic(hwnd):
+        user.ShowWindowAsync(hwnd, 9)  # SW_RESTORE
+        until = time.monotonic() + .35
+        while user.IsIconic(hwnd) and time.monotonic() < until:
+            time.sleep(.025)
+    if not owned(hwnd, pid, token) or user.IsIconic(hwnd):
+        return False
+    user.SetForegroundWindow(hwnd)
+    return user.GetForegroundWindow() == hwnd
+
+
+def fullscreen_on_monitor(reference):
+    foreground = user.GetForegroundWindow()
+    if not foreground or foreground == reference or user.IsIconic(foreground) or user.IsZoomed(foreground):
+        return False
+    class_name = ct.create_unicode_buffer(100)
+    user.GetClassNameW(foreground, class_name, len(class_name))
+    if class_name.value in ("Progman", "WorkerW", "Shell_TrayWnd"):
+        return False
+    previous = user.SetThreadDpiAwarenessContext(w.HANDLE(-4))
+    try:
+        monitor = user.MonitorFromWindow(reference, 2)
+        if monitor != user.MonitorFromWindow(foreground, 0):
+            return False
+        info = MonitorInfo(ct.sizeof(MonitorInfo))
+        rect = geometry(foreground)
+        if not rect or not monitor or not user.GetMonitorInfoW(monitor, ct.byref(info)):
+            return False
+        area = info.monitor
+        expected = (area.left, area.top, area.right - area.left, area.bottom - area.top)
+        return all(abs(x - y) <= 4 for x, y in zip(rect, expected))
+    finally:
+        if previous:
+            user.SetThreadDpiAwarenessContext(previous)

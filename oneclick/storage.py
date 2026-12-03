@@ -199,6 +199,23 @@ def atomic_json(path, data):
         temporary.unlink(missing_ok=True)
 
 
+def appearance_options(data):
+    from .hotkeys import DEFAULTS
+    if not isinstance(data, dict):
+        data = {}
+    theme = data.get("theme", "lilac")
+    size, opacity = data.get("size"), data.get("opacity")
+    hotkeys = data.get("hotkeys") if isinstance(data.get("hotkeys"), dict) else {}
+    return {
+        "theme": theme if theme in ("lilac", "graphite", "paper") else "lilac",
+        "size": size if type(size) is int and 40 <= size <= 64 else 48,
+        "opacity": opacity if type(opacity) is int and 55 <= opacity <= 100 else 100,
+        "fullscreen": data.get("fullscreen") is True,
+        "hotkeys": {key: hotkeys[key][:60] if isinstance(hotkeys.get(key), str) else default
+                    for key, default in DEFAULTS.items()},
+    }
+
+
 class Store:
     def __init__(self, directory):
         self.directory = directory
@@ -218,6 +235,7 @@ class Store:
         if len({item["id"] for item in self.tasks}) != len(self.tasks):
             raise ValueError("现有任务数据包含重复 ID。")
         self.topmost = data.get("topmost", True) is not False
+        self.appearance = appearance_options(data.get("appearance"))
         self.browser = "system" if data.get("browser") == "system" else "chrome"
         position = data.get("position")
         self.position = (position if isinstance(position, list) and len(position) == 2
@@ -232,14 +250,17 @@ class Store:
                     backup_tmp.unlink(missing_ok=True)
             self.save()
 
-    def save(self, *, tasks=None, topmost=None, position=None, browser=None):
+    def save(self, *, tasks=None, topmost=None, position=None, browser=None, appearance=None):
         next_tasks = self.tasks if tasks is None else tasks
         next_topmost = self.topmost if topmost is None else topmost
         next_position = self.position if position is None else position
         next_browser = self.browser if browser is None else browser
+        next_appearance = self.appearance if appearance is None else appearance_options(appearance)
         if next_browser not in ("chrome", "system"):
             raise ValueError("无效的浏览器选项。")
         self.directory.mkdir(parents=True, exist_ok=True)
-        atomic_json(self.path, dict(version=2, tasks=next_tasks, topmost=next_topmost, position=next_position, browser=next_browser))
+        atomic_json(self.path, dict(version=2, tasks=next_tasks, topmost=next_topmost, position=next_position, browser=next_browser,
+                                   appearance=next_appearance))
         self.tasks, self.topmost = next_tasks, next_topmost
         self.position, self.browser = next_position, next_browser
+        self.appearance = next_appearance

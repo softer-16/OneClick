@@ -13,6 +13,7 @@ from .storage import layout_rect, now
 class Progress(QObject):
     changed = Signal()
     message = Signal(str)
+    preview_ready = Signal()
 
     def __init__(self, store, bridge, parent):
         super().__init__(parent)
@@ -24,6 +25,8 @@ class Progress(QObject):
         self.request = None
         self.next_save = 0
         self.next_layout = 0
+        self.capture_until = 0
+        self.last_save_error = -100
         self.publish()
         self.timer = QTimer(self, interval=500)
         self.timer.timeout.connect(self.tick)
@@ -41,7 +44,10 @@ class Progress(QObject):
         try:
             self.store.save(tasks=records)
         except OSError:
-            self.message.emit("保存失败，原有配置仍可使用。")
+            moment = monotonic()
+            if moment - self.last_save_error >= 8:
+                self.message.emit("保存失败，系统会保留待写入的进度并重试。")
+                self.last_save_error = moment
             return False
         self.publish()
         self.changed.emit()
@@ -63,6 +69,11 @@ class Progress(QObject):
             if key not in current or entry.claim != current[key].claim:
                 windows.forget(*entry.claim)
         self.claims[task_id] = current
+
+    def request_capture(self):
+        if self.bridge:
+            self.capture_until = monotonic() + 5
+            self.bridge.ask_capture(uuid4().hex)
 
     def recent_previews(self):
         moment = monotonic()
@@ -118,6 +129,9 @@ class Progress(QObject):
                 if event["mode"] == "auto" and not task["devices"]["windows"]["tracking"]:
                     continue
                 state = event["state"]
+                if self.bridge and event["source"] == "browser" and not self.bridge.browser.accepts(
+                        task_id, item["id"], event.get("lease"), state["url"]):
+                    continue
                 if item["type"] == "code" and Path(item["project"]) != Path(state["project"]):
                     continue
                 states[item["id"]] = state
@@ -125,6 +139,8 @@ class Progress(QObject):
                     observed.add(item["id"])
             changed = states != task["checkpoint"]["resources"]
             if changed and not self.save_task(task | {"checkpoint": task["checkpoint"] | {"resources": states}}):
+                for event in events:
+                    self.pending.setdefault((task_id, event["resource"]), event)
                 continue
             if self.request:
                 self.request["received"].update(observed)
@@ -138,6 +154,7 @@ class Progress(QObject):
                     key = (event["source"], state.get("url") or state.get("file"))
                     self.preview.pop(key, None)
                     self.preview[key] = (moment, event)
+                    self.preview_ready.emit()
                     if len(self.preview) > 24:
                         self.preview.pop(next(iter(self.preview)))
                 else:
@@ -145,7 +162,10 @@ class Progress(QObject):
                     previous = self.pending.get(key)
                     if previous is None or event.get("ticket") or not previous.get("ticket"):
                         self.pending[key] = event
-        if self.pending and (moment >= self.next_save or self.request):
+        if self.capture_until and moment >= self.capture_until:
+            self.bridge.ask_capture(None)
+            self.capture_until = 0
+        if self.pending and moment >= self.next_save:
             self.flush()
             self.next_save = moment + 1.75
         if self.request and moment >= self.request["until"]:

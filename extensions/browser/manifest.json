@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
   "name": "OneClick 网页断点",
-  "description": "由你主动捕获页面，并仅跟踪已绑定的标签页。",
-  "version": "0.2.0",
+  "description": "经你许可后，在 OneClick 启动的标签页自动恢复学习断点。",
+  "version": "0.3.0",
   "permissions": [
     "activeTab",
     "scripting",
-    "storage"
+    "storage",
+    "alarms"
   ],
   "host_permissions": [
     "http://127.0.0.1/*"
@@ -23,5 +24,21 @@
         "default": "Alt+Shift+Y"
       }
     }
-  }
+  },
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "handoff.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ]
 }

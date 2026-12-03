@@ -78,6 +78,7 @@ class TestPages:
 def click_task(launcher, index):
     if not launcher.expanded:
         QTest.mouseClick(launcher.orb, Qt.MouseButton.LeftButton)
+    expected = len(launcher.ordered_tasks()[index]["resources"])
     button = launcher.start_buttons[index]
     tick = perf_counter()
     QTest.mouseClick(button, Qt.MouseButton.LeftButton)
@@ -101,7 +102,7 @@ def click_task(launcher, index):
         original.wait()
         QApplication.processEvents()
         raise RuntimeError("Task exceeded the Windows smoke test deadline.")
-    assert len(observed) == 2, "Task did not return a complete result."
+    assert len(observed) == expected, "Task did not return a complete result."
     assert all(candidate.isEnabled() for candidate in launcher.start_buttons)
     return observed, round(perf_counter() - tick, 2)
 

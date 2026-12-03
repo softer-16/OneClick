@@ -34,10 +34,13 @@ class Resource:
     identity: tuple = ()
     claim: tuple | None = None
     reused: bool = False
+    foreground: bool = False
+    handoff_started: float = 0.0
+    has_ticket: bool = False
 
     def summary(self):
         if self.reused:
-            return f"{self.label} · 沿用已确认任务窗口。"
+            return f"{self.label} · 已沿用任务窗口。" + (self.issue or "")
         if not self.requested:
             return f"{self.label} · 未提交。{self.issue}"
         status = "请求已提交"
@@ -57,7 +60,8 @@ class Resource:
 class BrowserHandoff:
     """Temporary loopback page ties a new window to a launch without reading browser data."""
 
-    def __init__(self):
+    def __init__(self, browser_sessions=None, task_id=None, bridge_port=None):
+        self.browser_sessions, self.task_id, self.bridge_port = browser_sessions, task_id, bridge_port
         self.routes = {}
         self.release = Event()
         routes, release = self.routes, self.release
@@ -65,18 +69,20 @@ class BrowserHandoff:
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 check_ready = self.path.endswith("/ready")
-                key = self.path.removesuffix("/ready") if check_ready else self.path
+                key = self.path.removesuffix("/ready") if check_ready else self.path.removesuffix("/go")
                 resource = routes.get(key)
                 if resource is None:
                     self.send_error(404)
                     return
+                ready = release.is_set() and (not resource.has_ticket or
+                        (resource.handoff_started and time.monotonic() - resource.handoff_started >= .58))
                 if check_ready:
-                    self.send_response(204 if release.is_set() else 202)
+                    self.send_response(204 if ready else 202)
                     self.send_header("Cache-Control", "no-store")
                     self.send_header("Content-Length", "0")
                     self.end_headers()
                     return
-                if release.is_set():
+                if ready:
                     self.send_response(302)
                     self.send_header("Location", resource.url)
                     self.send_header("Referrer-Policy", "no-referrer")
@@ -85,20 +91,23 @@ class BrowserHandoff:
                     self.end_headers()
                     resource.redirected = True
                     return
+                if not resource.handoff_started:
+                    resource.handoff_started = time.monotonic()
                 direct = escape(resource.url, quote=True)
                 markup = (
                     '<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer">'
                     f'<title>{resource.marker}</title>'
-                    '<noscript><meta http-equiv="refresh" content="1"></noscript>'
+                    f'<noscript><meta http-equiv="refresh" content="1;url={key}/go"></noscript>'
                     '<script>const poll=async()=>{try{'
                     'const r=await fetch(location.pathname+"/ready");'
-                    'if(r.status===204){location.replace(location.href);return;}'
+                    'if(r.status===204){location.replace(location.pathname+"/go");return;}'
                     '}catch(e){}setTimeout(poll,300);};poll();</script>'
                     '<main style="font:16px system-ui;padding:32px"><p>OneClick 正在打开学习资源…</p>'
                     f'<a href="{direct}" rel="noreferrer">无法自动跳转时，直接打开目标网页</a></main>'
                 ).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Referrer-Policy", "no-referrer")
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("Content-Length", str(len(markup)))
                 self.end_headers()
@@ -119,7 +128,16 @@ class BrowserHandoff:
         token = uuid4().hex
         resource.marker = f"OneClick {token}"
         self.routes[f"/{token}"] = resource
-        return f"http://127.0.0.1:{self.server.server_port}/{token}"
+        marker_url = f"http://127.0.0.1:{self.server.server_port}/{token}"
+        if self.browser_sessions and resource.resource_id:
+            try:
+                ticket = self.browser_sessions.issue(self.task_id, resource.resource_id, resource.url, marker_url)
+            except ValueError:
+                ticket = None
+            if ticket:
+                resource.has_ticket = True
+                return f"{marker_url}#oneclick={self.bridge_port}.{ticket}"
+        return marker_url
 
     def close(self):
         self.server.shutdown()
@@ -240,13 +258,13 @@ def open_local(outcome, item):
 
 def identity(item):
     if item["type"] in WEB_TYPES:
-        return item["type"], item["url"]
+        return item["type"], item["id"]
     if item["type"] == "code":
-        return (item["type"], item["project"], item["file"], item["line"], item["column"])
+        return item["type"], item["id"], os.path.normcase(item["project"])
     return item["type"], item["path"]
 
 
-def run_task(task, directory, area, cancelled, remembered=None, browser_preference="system"):
+def run_task(task, directory, area, cancelled, remembered=None, browser_preference="system", bridge=None):
     if "kind" in task:
         task = from_legacy(task)
     layout = task["devices"]["windows"]["layout"] == "split"
@@ -270,14 +288,27 @@ def run_task(task, directory, area, cancelled, remembered=None, browser_preferen
                 outcome.issue = "应用正在退出。"
                 continue
             record = (remembered or {}).get(item["id"])
-            if record and record.identity == outcome.identity and record.claim and windows.owned(*record.claim):
-                # Avoid duplicates without altering the layout or contents of a live window.
+            valid = bool(record and record.identity == outcome.identity and record.claim and windows.owned(*record.claim))
+            focused = bridge.browser.focus(task["id"], item["id"]) if bridge and kind in WEB_TYPES else None
+            if focused:
+                outcome.reused = outcome.window = True
+                outcome.foreground = focused is True
+                if not outcome.foreground:
+                    outcome.issue = "系统未允许前置，可从任务栏切回。"
+                outcome.claim = record.claim if valid else None
+                continue
+            # A browser without extension proof may be left alone, never switched or raised natively.
+            if valid and (kind == "code" or (focused is None and kind in WEB_TYPES and record.url == outcome.url)):
                 outcome.reused, outcome.window, outcome.claim = True, True, record.claim
+                if kind == "code":
+                    outcome.foreground = windows.activate_owned(*record.claim)
+                if not outcome.foreground:
+                    outcome.issue = "可从任务栏切回，现有布局已保留。"
                 continue
             if kind in WEB_TYPES:
                 if browser and baseline is not None and handoff is None:
                     try:
-                        handoff = BrowserHandoff()
+                        handoff = BrowserHandoff(bridge.browser, task["id"], bridge.server.server_port) if bridge else BrowserHandoff()
                     except OSError:
                         baseline = None
                 open_browser(outcome, browser, handoff)

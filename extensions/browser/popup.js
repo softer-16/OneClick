@@ -39,4 +39,30 @@ for (const [id, message] of [
     await send(id, {task, resource});
   }, message));
 }
-execute(async () => showTargets(await send("control")), "");
+let sitePattern = "";
+const allow = document.querySelector("#allow");
+const revoke = document.querySelector("#revoke");
+async function siteState() {
+  const site = await send("site");
+  if (!site.url || !/^https?:/.test(site.url)) return;
+  const url = new URL(site.url);
+  sitePattern = url.protocol + "//" + url.hostname + "/*";
+  document.querySelector("#site-state").textContent = site.allowed ?
+    (site.bound ? "此网站已授权 · 当前标签已关联" : "此网站已授权 · OneClick 启动时会自动关联")
+    : "可仅授权 " + url.hostname + "，或继续使用手动捕获。";
+  allow.hidden = site.allowed;
+  revoke.hidden = !site.allowed;
+}
+allow.addEventListener("click", async () => {
+  try {
+    if (!sitePattern || !await chrome.permissions.request({origins:[sitePattern]})) return;
+    await send("permission");
+    await siteState();
+    status.textContent = "已授权。此网站后续由 OneClick 启动的标签会自动关联。";
+  } catch (error) { status.textContent = error.message; }
+});
+revoke.addEventListener("click", () => execute(async () => {
+  if (sitePattern) await chrome.permissions.remove({origins:[sitePattern]});
+  await siteState();
+}, "已撤销持续权限。"));
+execute(async () => { showTargets(await send("control")); await siteState(); }, "");

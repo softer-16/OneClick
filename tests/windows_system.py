@@ -154,7 +154,7 @@ def run(output):
             ]})
             results = run_task(task, directory, None, Event(), browser_preference="chrome")
             assert len(results) == 3 and all(item.requested for item in results)
-            assert wait_for(lambda: len(pages.received) >= 2, 5)
+            assert wait_for(lambda: len(pages.received) >= 2, 5), [entry.summary() for entry in results]
             proof = {"genericScenario": {"pdfShellRequest": results[0].requested,
                                          "syntheticPagesReached": len(pages.received)},
                      "slowTargetDidNotImplyLoadedContent": check_slow_page(directory),

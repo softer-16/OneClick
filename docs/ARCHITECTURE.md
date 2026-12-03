@@ -1,5 +1,13 @@
 # 技术架构与可行性
 
+## 阶段 3 已实现
+
+- **浏览器关联。** 已配对的扩展只能凭本次 OneClick 启动产生的回环标记与一次性凭证领取资源。每次领取以新的随机凭据取代同一任务资源的旧凭据。最新凭据在本机持久化，绑定在浏览器会话中保留，以支持工作线程和本机服务重启。网址或浏览器窗口标题本身不能建立关联。
+- **权限。** Manifest V3 把普通网站列为可选权限，首次经用户操作申请一个协议和主机。扩展额外检查完整来源（含端口）、标签页、原窗口和资源凭据。手动模式保留 `activeTab`。离开来源后原自动绑定失效。浏览器和桌面都过滤可识别的认证路径和临时凭据参数。扩展只读取网址、标题、滚动位置等所需元数据。[Chrome 可选权限](https://developer.chrome.com/docs/extensions/reference/api/permissions) · [activeTab](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab)
+- **窗口与断点。** 任务资源 ID 独立于阅读位置。浏览器经扩展确认的原标签页参与前置；已有原编辑器窗口经 Win32 归属校验后可恢复。复用保持当前窗口几何。前置受限时提示从任务栏切回。无可信证明不移动外部窗口。[Win32 前台窗口限制](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setforegroundwindow)
+- **捕获与维护。** 桌面捕获用短时票据通知绑定网页和编辑器。普通窗口只从同屏列出标题，用户选中后才尝试取可执行路径。并行扩展更新由桌面单一队列合并为本地写入，迟到事件再检查资源和凭据，失败保留待写数据并退避重试。
+- **Windows 体验。** 组合键通过 Win32 注册并处理冲突。PySide6 保留共用界面结构，三套颜色配置使用同一主题系统。可选全屏避让仅检测同屏前景窗口；系统桌面专属显示留待后续。[Win32 RegisterHotKey](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerhotkey)
+
 ## 阶段 2 已实现
 
 - **数据。** `storage.py` 管理 v2 场景、资源 ID、Windows 配置、最近使用和独立断点。v1 迁移先保存原始字节，再原子替换，迁移失败可恢复。缺失的源码最新文件回退到原始任务文件。

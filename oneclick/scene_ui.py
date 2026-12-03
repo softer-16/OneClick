@@ -118,7 +118,12 @@ class SceneEditor(QDialog):
         self.setMinimumWidth(460)
         layout = QVBoxLayout(self)
         form = QFormLayout()
-        self.name = QLineEdit(self.task.get("name", ""))
+        recommendation = ""
+        if captured:
+            first = captured[0]
+            current = (captured_state or {}).get(first["id"], {})
+            recommendation = (current.get("title") or describe(first))[:60]
+        self.name = QLineEdit(self.task.get("name", recommendation))
         self.name.setMaxLength(60)
         self.name.setPlaceholderText("例如：今日算法练习")
         form.addRow("任务名称", self.name)
@@ -135,7 +140,7 @@ class SceneEditor(QDialog):
         layout.addLayout(row)
         config = self.task.get("devices", {}).get("windows", {})
         self.track = QCheckBox("跟踪已绑定的浏览器标签页和 VS Code 工作区")
-        self.track.setChecked(config.get("tracking", False))
+        self.track.setChecked(config.get("tracking", not self.task))
         self.split = QCheckBox("尝试恢复窗口布局")
         self.split.setChecked(config.get("layout", "split") == "split")
         layout.addWidget(self.track)
@@ -217,7 +222,7 @@ class CaptureDialog(QDialog):
         self.setWindowTitle("捕获当前场景")
         self.setMinimumSize(520, 400)
         layout = QVBoxLayout(self)
-        layout.addWidget(plain("从扩展发送当前页或活动编辑器，再刷新列表。仅有窗口标题的条目可以保存为应用入口，网址和行列可手动补充。"))
+        layout.addWidget(plain("已授权的网页或编辑器会自动出现。仅有窗口标题的条目可保存为应用入口；网址或行列也能手动补充。"))
         self.target = QComboBox()
         self.target.addItem("保存为新任务", None)
         for task in tasks:
@@ -242,6 +247,8 @@ class CaptureDialog(QDialog):
         self.list.addItem(row)
 
     def refresh(self):
+        marked = {self.list.item(index).text() for index in range(self.list.count())
+                  if self.list.item(index).checkState() == Qt.CheckState.Checked}
         self.list.clear()
         for event in self.previews():
             state = event["state"]
@@ -249,6 +256,10 @@ class CaptureDialog(QDialog):
             self.add_check(f"已捕获 {TYPES[event['type']]} · {name}", ("snapshot", event))
         for hwnd, pid, title in windows.visible_scene_windows(os.getpid(), int(self.winId())):
             self.add_check(f"窗口标题 · {title}", ("window", hwnd, pid))
+        for index in range(self.list.count()):
+            row = self.list.item(index)
+            if row.text() in marked:
+                row.setCheckState(Qt.CheckState.Checked)
 
     def save(self):
         chosen = []

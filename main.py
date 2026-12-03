@@ -31,7 +31,7 @@ def main():
             bridge = Bridge(directory)
         except OSError:
             bridge = None
-        launcher = Launcher(store, bridge)
+        launcher = Launcher(store, bridge, register_shortcuts=True)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         QMessageBox.warning(None, "OneClick", "无法读取或写入本地配置。请检查 OneClick 数据目录。")
         return 1
