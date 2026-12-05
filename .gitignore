@@ -13,3 +13,4 @@ bridge.json
 instance.lock
 .env
 .env.*
+settings.before-portable-*.json

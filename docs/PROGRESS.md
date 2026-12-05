@@ -1,6 +1,14 @@
 # 开发进度
 
 
+## 阶段 4 | iPad 入口、便携任务与低摩擦启动
+
+- 基线为公开 main `4d139e3`。交付 Windows 本机一键预览的 iPad PWA，带主屏图标、Rose/深色宫格、本地任务设置与离线外壳。Apple 系统快捷指令小组件与 Dock 路径记录在 [iPad 入口](IPAD_STAGE4.md)。
+- 双端完成便携 v1 预览与确认，Windows 导入前备份，iPad 提供设备备份。深层链接按稳定 ID 解析，不携带私人地址。对浏览器路由、真实 Windows 分屏、断点及外观做回归。
+- 41 项自动化测试和 Windows 核心回归通过。iPad 入口、Dock、真实账号和启动耗时仍待真机验收。项目保持本地运行，无本轮外部部署。[验收证据](TEST_REPORT_STAGE4.md)
+
+
+
 ## 2026-12-05 | 阶段 3.5 DesignDNA 收尾
 
 - 核对 DesignDNA 的 `807f904a104c7708b42c9eb7b1d4cf826e6eedf4`，接入标准 Rose 配色，保留四个历史主题和本地用户选择。

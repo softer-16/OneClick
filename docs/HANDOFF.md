@@ -1,6 +1,16 @@
 # OneClick｜阶段 3.5 交接
 
 
+## 阶段 4 · iPad 原型与系统入口
+
+交付可从 Windows 双击的 [OneClick-iPad.cmd](../OneClick-iPad.cmd)、任务 ID 直接链接、独立设备启动配置，以及 [便携场景文件](PORTABLE_FORMAT.md)。Windows 的「跨设备」页提供预览、逐项确认与导入前备份。iPad 原型在浏览器跑通三种启动目标、更新后沿用旧入口、离线、导入及恢复。Windows 核心回归通过。
+
+[阶段 4 验收记录](TEST_REPORT_STAGE4.md) 区分浏览器验证、Apple 文档与真实设备验证。下一步拿到批准的 HTTPS 预览地址后，从真实 iPad 分别核对快捷指令小组件、Dock 和主屏网页 App。私人会话由本人填写，Windows Win+D 往返、多屏混合 DPI 和 Explorer 重启延续待测状态。
+
+[系统入口与原生升级路线](IPAD_STAGE4.md) · [阶段 5 同步边界](CROSS_DEVICE_PLAN.md)
+
+
+
 ## 2026-12-05 · DesignDNA 收尾增量
 
 原双击入口可直接使用。在「设置」选择「玫瑰画册」和「舒适」可体验个人推荐搭配，确认后才写入当前设备。场景断点、浏览器绑定及窗口模式沿用旧数据。新增场景仍通过独立底部工具区。

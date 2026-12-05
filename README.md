@@ -1,5 +1,13 @@
 # OneClick｜个人学习场景工作台
 
+
+## iPad 原型与跨设备
+
+Windows 预览双击 [OneClick-iPad.cmd](OneClick-iPad.cmd)，使用 [三种示例场景](examples/portable.json)。真实 iPad 需要获准的 HTTPS 静态地址，随后从 Safari 安装主屏网页 App。系统小组件采用苹果快捷指令。Dock 固定、真实账号登录和多任务窗口需真机核实。[iPad 安装、Dock 与快捷指令](docs/IPAD_STAGE4.md)
+
+从 Windows「设置 → 跨设备」选择导出或导入。在 iPad 工作台顶部导入，或在设置中导出便携文件或本机备份。两端会先预览，设备和私人对话配置默认留在本机。[字段说明](docs/PORTABLE_FORMAT.md) · [阶段 4 验收](docs/TEST_REPORT_STAGE4.md)
+
+
 在 Windows 桌面上一键恢复学习场景。OneClick 可以把学习网页、ChatGPT 教学对话、VS Code 位置、本地文件、文件夹和应用组合到同一场景。
 
 ## 开始使用

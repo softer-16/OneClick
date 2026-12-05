@@ -28,3 +28,7 @@
 获授权后才创建独立试点。用 Supabase Auth 和 Postgres 保存少量共享 JSON 元数据。客户端仅使用 publishable key，按用户启用 RLS 并显式配置 Data API 表权限。校验未授权访问、跨用户隔离、离线重试、版本冲突、删除与断网时的本地可用性。初版用手动刷新和启动刷新，暂缓 Realtime、对象存储、跨账号协作及自动上传。使用通过隐私预览的合成场景跑通 Windows 与 iPad 往返，再邀请用户选一项真实任务。
 
 截至 2026-12-05，Supabase 官方免费档列出 500 MB 数据库、5 GB 出站流量、50,000 MAU、两个活跃项目上限，闲置约一周可暂停，且不含自动数据库备份及时间点恢复。体量适合个人和小范围元数据试验。暂停、恢复与运维是采用风险，所以保持离线可用和本地导出，每次试点前重新核对限额。启用 Data API 时遵循显式授权及行级权限，HTTPS 和 RLS 不提供端到端加密，服务端仍可看到获准共享的数据。[Supabase 价格](https://supabase.com/pricing) · [生产检查](https://supabase.com/docs/guides/deployment/going-into-prod) · [RLS](https://supabase.com/docs/guides/database/postgres/row-level-security) · [变更日志](https://supabase.com/changelog)
+
+## 阶段 4 落地与阶段 5 验收门槛
+
+[便携 v1](PORTABLE_FORMAT.md) 已作为实际共享边界。Windows/iPad 可用离线文件传递，iPad 独立资源映射与安全链接保留。阶段 5 先完成同一用户两设备隔离试点，沿用 v1 白名单并将设备地址继续放在本地。次序由安全验证决定：签入不同用户 → 验证行级隔离 → 同账号导入旧快照 → 测离线并发、冲突与墓碑 → 对照相同任务在两个设备上的启动。自动同步前明确是否共享具体学习位置与哪些公开链接。桌面系统入口仍按 [iPad 真机路线](IPAD_STAGE4.md)独立验收。

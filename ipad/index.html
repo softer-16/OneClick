@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="system" data-density="comfortable">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f8f2e9">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <title>OneClick</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icon-180.png">
+  <link rel="icon" href="./icon-192.png">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="shell top">
+    <a class="brand" href="./" aria-label="OneClick 首页"><span aria-hidden="true">↗</span>OneClick</a>
+    <nav aria-label="工具">
+      <button id="import" type="button">导入</button>
+      <button id="settings" type="button">设置</button>
+    </nav>
+    <input id="transfer-file" type="file" accept=".json,application/json" hidden>
+  </header>
+  <main class="shell" id="workspace"></main>
+  <p class="shell message" role="status" id="message"></p>
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <form id="form">
+      <h2 id="dialog-title"></h2>
+      <div id="dialog-body"></div>
+      <p class="error" id="form-error" role="alert"></p>
+      <footer>
+        <button id="cancel" type="button">取消</button>
+        <button id="confirm" type="submit" class="primary">保存</button>
+      </footer>
+    </form>
+  </dialog>
+</body>
+</html>

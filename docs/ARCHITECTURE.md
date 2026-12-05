@@ -67,3 +67,9 @@
 新浏览器窗口经临时中转标记和精确的原生身份确认。已存在的浏览器窗口要通过扩展核对本机任务绑定、窗口 ID 和独占标签，再根据有效原生归属或一次性标题标记确认 Windows 窗口。VS Code 使用专用任务工作区与原生归属。分屏会复原窗口状态，转换 Windows 外框与 DWM 可见边界，记录实际边界并检查重叠、显示区域和四边误差。原生前移只作用于已确认的两扇窗口，核验再采样窗口内部的实际屏幕命中以识别遮挡。验证失败最多重试两轮，导航后仅允许一次额外纠偏。
 
 仅桌面模式读取 Windows 桌面 Shell 前台身份并控制 OneClick 自己的可见性。贴边模式缩成 7 逻辑像素的入口，离开后短暂延时折叠。显示器工作区由 Win32 提供，面板尺寸、字体和入口位置由 Qt 管理。详见 [GetWindowRect](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-getwindowrect) 和 [DwmGetWindowAttribute](https://learn.microsoft.com/windows/win32/api/dwmapi/nf-dwmapi-dwmgetwindowattribute)。
+
+## 阶段 4 · 设备就地配置与便携边界
+
+`oneclick.portable` 与 `ipad/portable.js` 验证同一 v1 便携文件。`Settings` 的「跨设备」页在预览中逐个批准公开地址。Windows 导入前备份，原 v2 配置、启动和断点机制继续运作。iPad 静态 PWA 由 `ipad/` 提供，设备覆盖地址和学习位置保存在当前网页 App 容器，Service Worker 仅缓存同站工作台外壳。任务链接携带稳定 ID，受当前容器中记录驱动。不设服务端账号、数据存储或自动同步。[字段与恢复](PORTABLE_FORMAT.md) · [iPad 入口](IPAD_STAGE4.md)
+
+候选外部调用只接受已经存在的任务 ID。优先提供结果可核查的 `oneclick launch <id>` 或同源深层链接；本机接口若对接第三方面板，需要授权、最小输入、作用域和审计。保持既有窗口归属判定，拒绝调用方指定任意命令和路径。未来统计可在独立本地数据中记录 `task_id/resource_id`、时间段和来源，按互相覆盖的活动时间合并，结合前台、可见性、媒体播放信号和可调空闲阈值处理低键鼠活动。对接 ActivityWatch 前单独确认数据来源、许可和最小采集范围，本轮没有集成。其本地事件服务 aw-server 使用 MPL-2.0，后续如复用代码或分发组件需分别核查义务。[ActivityWatch 官方仓库](https://github.com/ActivityWatch/activitywatch) · [aw-server 许可证](https://github.com/ActivityWatch/aw-server/blob/master/LICENSE.txt)

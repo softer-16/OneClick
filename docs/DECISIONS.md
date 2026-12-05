@@ -52,3 +52,10 @@
 - 玫瑰画册为第 5 套可选主题。个人推荐「玫瑰画册 ＋ 舒适」，现有及默认外观继续沿用。保留纵向列表和单独的新增区。
 - 复用现有 PySide6、v2 本地数据和 Windows 窗口控制。文件断点显示文件名及行号，舒适布局补充工具或分屏说明。主题按使用情况逐个引入。
 - 阶段 4 提案是可携带字段白名单、导入预览和 iPad 本地宫格。阶段 5 仅在另行授权后试点账号隔离和可选同步。[跨端最小方案](CROSS_DEVICE_PLAN.md)
+
+## 阶段 4 · 系统入口、文件传递与授权
+
+- 选择 PWA ＋苹果系统快捷指令作为 Windows 环境可交付的路线。WidgetKit 原生小组件仍是正式长期目标。系统小组件、Dock 和网页 App 分别验收。
+- 阶段 4 实装离线 v1 便携格式。普通文件携带范围由用户预览和批准。私人对话配置优先留在设备，明确的 iPad 本机备份与便携文件区分。
+- 自动分屏不纳入 iPad PWA 当前能力，明确提供首选资料直达、同任务教学资源及系统手动并排步骤。外部托管和同步服务待针对性授权。
+- 本轮发布基线检查未发现 OneClick 根目录的许可证，公开可读与正式开源授权分别处理。第三方调用与开放许可须由维护者确认。 [GitHub 的许可证说明](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository)

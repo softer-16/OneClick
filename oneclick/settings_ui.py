@@ -15,6 +15,7 @@ from . import windows
 from .autostart import autostart_enabled
 from .hotkeys import COMMANDS, DEFAULTS
 from .launch import spawn
+from .portable_ui import export_tasks, import_tasks
 from .storage import ROOT
 from .themes import DENSITIES, THEMES
 
@@ -131,6 +132,20 @@ class Settings(QDialog):
         connect.addWidget(note)
         connect.addStretch()
         tabs.addTab(integrations, "扩展与连接")
+        transfer = QWidget()
+        transfer_layout = QVBoxLayout(transfer)
+        transfer_intro = QLabel("通过文件在设备间传递学习场景。先预览，再选择要携带的公开地址。")
+        transfer_intro.setWordWrap(True)
+        transfer_layout.addWidget(transfer_intro)
+        for title, callback in (
+            ("导出便携场景", lambda: export_tasks(self, self.app_window.store)),
+            ("导入便携场景", lambda: import_tasks(self, self.app_window.progress)),
+        ):
+            button = QPushButton(title)
+            button.clicked.connect(lambda _checked=False, action=callback: self.message.setText(action()))
+            transfer_layout.addWidget(button)
+        transfer_layout.addStretch()
+        tabs.addTab(transfer, "跨设备")
         if connection_tab:
             tabs.setCurrentWidget(integrations)
         self.message = QLabel()

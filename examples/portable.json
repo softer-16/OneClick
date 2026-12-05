@@ -1,0 +1,54 @@
+{
+  "format": "oneclick-portable",
+  "version": 1,
+  "tasks": [
+    {
+      "id": "10000000000000000000000000000001",
+      "name": "LeetCode · 爬楼梯",
+      "icon": "web",
+      "resources": [
+        {
+          "id": "20000000000000000000000000000001",
+          "role": "web",
+          "link": "https://leetcode.com/problems/climbing-stairs/"
+        },
+        {
+          "id": "20000000000000000000000000000002",
+          "role": "chat"
+        }
+      ]
+    },
+    {
+      "id": "10000000000000000000000000000002",
+      "name": "读源码 · heapq",
+      "icon": "code",
+      "resources": [
+        {
+          "id": "20000000000000000000000000000003",
+          "role": "code",
+          "link": "https://github.com/python/cpython/blob/main/Lib/heapq.py#L129"
+        },
+        {
+          "id": "20000000000000000000000000000004",
+          "role": "chat"
+        }
+      ]
+    },
+    {
+      "id": "10000000000000000000000000000003",
+      "name": "英语阅读 · 傲慢与偏见",
+      "icon": "file",
+      "resources": [
+        {
+          "id": "20000000000000000000000000000005",
+          "role": "file",
+          "link": "https://www.gutenberg.org/ebooks/1342"
+        },
+        {
+          "id": "20000000000000000000000000000006",
+          "role": "chat"
+        }
+      ]
+    }
+  ]
+}
