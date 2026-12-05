@@ -1,6 +1,12 @@
 # OneClick｜阶段 3.5 交接
 
 
+## 阶段 4.1 · iPad 公开预览
+
+[OneClick 公开预览](https://softer-16.github.io/OneClick/) 已通过 GitHub Pages Actions 发布。任务和题目选择仅限公开示例。Safari 首访再到安装、Dock、小组件与动态续接，按 [步骤 A–H](IPAD_STAGE41.md) 完成。A 已可开始，真机记录仍待用户。两个浏览器上下文的存储差异、缓存及 HTTPS 测试见 [阶段 4.1 验收](TEST_REPORT_STAGE41.md)。
+
+
+
 ## 阶段 4 · iPad 原型与系统入口
 
 交付可从 Windows 双击的 [OneClick-iPad.cmd](../OneClick-iPad.cmd)、任务 ID 直接链接、独立设备启动配置，以及 [便携场景文件](PORTABLE_FORMAT.md)。Windows 的「跨设备」页提供预览、逐项确认与导入前备份。iPad 原型在浏览器跑通三种启动目标、更新后沿用旧入口、离线、导入及恢复。Windows 核心回归通过。

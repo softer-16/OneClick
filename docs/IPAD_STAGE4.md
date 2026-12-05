@@ -1,5 +1,11 @@
 # iPad 入口与真机验收
 
+
+## 阶段 4.1 的已部署入口
+
+在真实 iPad 上从 [OneClick 公开预览](https://softer-16.github.io/OneClick/) 开始，只使用内置的三个公开示例。主屏、Dock 和快捷指令的新流程及判定见 [阶段 4.1 真机验收](IPAD_STAGE41.md)，公开部署和浏览器验证覆盖见 [阶段 4.1 验收报告](TEST_REPORT_STAGE41.md)。
+
+
 本轮先交付 PWA、任务深层链接和系统「快捷指令」小组件配置方案。浏览器测试和 Apple 官方确认范围见 [阶段 4 验收](TEST_REPORT_STAGE4.md)。iPad 主屏、Dock 和小组件的实际运行需在真机上记录。
 
 ## 三种入口

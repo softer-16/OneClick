@@ -1,6 +1,12 @@
 # OneClick｜个人学习场景工作台
 
 
+## iPad 公开预览
+
+[用 iPad Safari 打开 OneClick](https://softer-16.github.io/OneClick/) 即可体验三个公开示例。安装、Dock 和系统快捷指令的顺序见 [iPad 真机验收](docs/IPAD_STAGE41.md)。
+
+
+
 ## iPad 原型与跨设备
 
 Windows 预览双击 [OneClick-iPad.cmd](OneClick-iPad.cmd)，使用 [三种示例场景](examples/portable.json)。真实 iPad 需要获准的 HTTPS 静态地址，随后从 Safari 安装主屏网页 App。系统小组件采用苹果快捷指令。Dock 固定、真实账号登录和多任务窗口需真机核实。[iPad 安装、Dock 与快捷指令](docs/IPAD_STAGE4.md)
