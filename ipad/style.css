@@ -84,3 +84,5 @@ footer { display:flex; gap:8px; justify-content:flex-end; margin-top:14px; }
   nav { gap:0; }
 }
 @media (prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto!important; } }
+
+.preview-note { color:var(--muted); padding-top:12px; font-size:.88rem; }

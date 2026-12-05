@@ -1,0 +1,23 @@
+
+# OneClick 阶段 4.1 部署验收
+
+## 本机测试
+
+- 阶段 4 的 41 项 Windows 自动化回归通过。原本地 PWA 仍通过场景编辑、导入导出、备份恢复与离线测试。
+- `tests.ipad_pages_smoke` 按 `/OneClick/` 子路径验证 manifest 的 `start_url`、`scope` 和 `id`、图标、Service Worker 控制范围及稳定场景链接。使用两个独立 Chromium 上下文，一个保存了示例进度，另一个显示「当前窗口找不到这个场景」及固定公开示例入口。
+- 在已保存示例的上下文更换题目，同一任务链接指向新目标。更新前曾暴露页面重载与 worker 切换的时序差异。加入控制器版本校验和显式更新入口后，旧版本继续完整运行，新版本激活后原示例设置保留。断网验证新外壳并检查旧 OneClick 缓存清除，独立项目缓存保留。
+- 构建将 CSS、JavaScript 与图标导向当前提交的目录。Service Worker 核对 HTML 版本和 manifest 图标目录后，才让更新进入候选状态。公网构建使用样本白名单。站点只保存少量示例选项。
+
+## 真机状态
+
+Safari 首访、主屏幕独立窗口、Dock、快捷指令小组件与转到外部资源的点击和许可次数，以及断网重启均待用户用一台 iPad 验收。Chromium 的独立上下文验证由入口诊断呈现，不证明 iPadOS 如何选择浏览容器。完整顺序见 [阶段 4.1 真机步骤](IPAD_STAGE41.md)。
+
+## 复跑
+
+在已有 Playwright/Chromium 环境运行。Windows 现有项目 QA 可使用 `.qa/pw` 和 `.qa/browsers`。
+
+```powershell
+.venv\Scripts\python.exe -m tests.ipad_pages_smoke
+$env:ONECLICK_QA_PUBLIC_URL = 'https://softer-16.github.io/OneClick/'
+.venv\Scripts\python.exe -m tests.ipad_pages_smoke
+```

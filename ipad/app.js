@@ -1,3 +1,5 @@
+import {release} from "./release.js";
+import {isDemo, practice, initialTitle, alternateTitle, readDemo, demoWithExamples, writeDemo, usesAlternate} from "./demo.js";
 import {format, localUrl, icons, roles, portableUrl, parsePortable, newId, isId, maxBytes} from "./portable.js";
 import {backupFormat, configFor, empty, readBackup, readDevice, summaryFor, targetsFor, writeDevice} from "./device.js";
 
@@ -7,7 +9,7 @@ const dialog = find("dialog");
 const content = find("dialog-body");
 const input = find("transfer-file");
 let state, loadError = "";
-try { state = readDevice(); } catch {
+try { state = isDemo ? readDemo() : readDevice(); } catch {
   state = empty();
   loadError = "本机记录无法读取。可导入已保存的本机备份。";
 }
@@ -70,8 +72,11 @@ function openDialog(title, confirm, handler) {
 
 function save(next, recovering = false) {
   if (loadError && !recovering) throw new Error(loadError);
-  writeDevice(next);
-  state = next;
+  if (isDemo) state = writeDemo(next);
+  else {
+    writeDevice(next);
+    state = next;
+  }
   loadError = "";
   render();
 }
@@ -147,11 +152,44 @@ function renderEntry(task) {
   });
   entry.append(resourceList);
   const actions = node("div", "", "actions");
-  actions.append(button("编辑场景", () => edit(task), "subtle"),
-    button("复制场景链接", () => copyTask(task, false)));
+  if (!isDemo) actions.append(button("编辑场景", () => edit(task), "subtle"));
+  if (isDemo && task.id === practice.id) {
+    const nextProblem = !usesAlternate(state);
+    const nextTitle = nextProblem ? alternateTitle : initialTitle;
+    actions.append(button("设为下一题 · " + nextTitle, () => {
+      try { save(demoWithExamples(state, nextProblem)); }
+      catch { announce("此容器目前无法保存示例设置。"); }
+    }, "subtle"));
+  }
+  actions.append(button("复制场景链接", () => copyTask(task, false)));
   if (targets.length) actions.append(button("复制直接启动链接", () => copyTask(task, true)));
   entry.append(actions);
   workspace.append(heading, entry);
+}
+
+function diagnosticLink(id) {
+  const url = new URL("./", location.href);
+  url.searchParams.set("diagnostics", "1");
+  if (isId(id)) url.searchParams.set("task", id);
+  return url.href;
+}
+
+function diagnostics(id) {
+  const standalone = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+  const target = id || practice?.id;
+  const status = node("p", "正在检查离线缓存…");
+  const entry = node("section", "", "entry");
+  entry.append(node("h1", "入口诊断"), node("p", "显示模式 · " + (standalone ? "独立网页 App" : "浏览器标签页")),
+    node("p", "版本 · " + release.build.slice(0, 12)),
+    node("p", "当前容器中的示例任务 · " + (target ? (state.tasks.some(task => task.id === target) ? "存在" : "未找到") : "未指定")),
+    status, link("返回 OneClick", "./"));
+  workspace.append(entry);
+  const base = new URL("./", location.href);
+  const cacheName = "oneclick-ipad:" + base.pathname + ":" + release.build;
+  if (!("caches" in window)) { status.textContent = "离线缓存 · 此环境不可用"; return; }
+  caches.match(new URL("./index.html", base).href, {cacheName}).then(shell => {
+    status.textContent = "离线缓存 · " + (shell && navigator.serviceWorker?.controller ? "可用" : "尚未准备");
+  }).catch(() => { status.textContent = "离线缓存 · 无法读取"; });
 }
 
 function render() {
@@ -159,18 +197,34 @@ function render() {
   document.documentElement.dataset.density = state.density;
   workspace.replaceChildren();
   const id = query().get("task");
+  if (query().get("diagnostics") === "1") { diagnostics(id); return; }
   if (isId(id)) {
     const task = state.tasks.find(item => item.id === id);
     if (task) { renderEntry(task); return; }
-    workspace.append(node("h1", "此设备没有这个场景"), node("p", "请先导入任务，或从已安装的工作台重新打开。"), link("返回场景", "./"));
+    const missing = node("section", "", "entry");
+    missing.append(node("h1", "当前窗口找不到这个场景"),
+      node("p", "如果已在主屏幕安装 OneClick，请从主屏幕或 Dock 打开已安装的工作台，继续使用那里的进度。"));
+    const actions = node("div", "", "actions");
+    actions.append(link("入口诊断", diagnosticLink(id), "action"), link("返回工作台", "./", "action"));
+    const sample = isDemo && release.examples.find(item => item.id === id);
+    if (sample) actions.append(link("打开固定公开示例", sample.resources[0].link, "action"));
+    missing.append(actions);
+    workspace.append(missing);
     return;
   }
   const header = node("div", "", "heading");
-  header.append(node("h1", "学习场景"), button("＋ 新建场景", () => edit(), "primary"));
+  header.append(node("h1", "学习场景"));
+  if (!isDemo) header.append(button("＋ 新建场景", () => edit(), "primary"));
   workspace.append(header);
   if (!state.tasks.length) {
     const emptyView = node("section", "", "empty");
-    emptyView.append(node("h2", "把下一次学习入口放在这里"),
+    if (isDemo) emptyView.append(node("h2", "试用三个公开学习场景"),
+      node("p", "建议先安装到主屏幕，再在该入口里载入示例。"),
+      button("载入三个示例", () => {
+        try { save(demoWithExamples(state)); }
+        catch { announce("此容器目前无法保存示例设置。"); }
+      }, "primary"));
+    else emptyView.append(node("h2", "把下一次学习入口放在这里"),
       node("p", "导入 Windows 的便携场景，或添加此设备可打开的资料和教学对话。"),
       button("导入场景", () => input.click(), "subtle"));
     workspace.append(emptyView);
@@ -306,6 +360,22 @@ function settings() {
   openDialog("此设备设置", "保存", () => save({...state, theme:theme.value, density:density.value}));
   content.append(label("主题", theme), label("布局密度", density));
   const actions = node("div", "", "actions");
+  if (isDemo) {
+    actions.append(link("入口诊断", diagnosticLink(state.recent), "action"),
+      button("检查并更新", async () => {
+        dialog.close();
+        try {
+          const registration = await navigator.serviceWorker.getRegistration();
+          if (!registration) { announce("离线缓存尚未准备。"); return; }
+          if (!registration.waiting) await registration.update();
+          if (registration.waiting) registration.waiting.postMessage("activate-release");
+          else if (registration.installing) announce("新版正在准备，完成后会显示更新入口。");
+          else checkController(() => announce("当前已是最新版本。"));
+        } catch { announce("暂时无法检查版本，请在联网后再试。"); }
+      }, "subtle"));
+    content.append(actions);
+    return;
+  }
   actions.append(button("导出便携场景", () => { dialog.close(); exportPortable(); }, "subtle"),
     button("备份此设备", () => {
       dialog.close();
@@ -319,6 +389,7 @@ function settings() {
 }
 
 async function importFile(file) {
+  if (isDemo) throw new Error("公开预览接受内置示例。");
   if (file.size > maxBytes * 2) throw new Error("文件超过 1 MB。");
   const text = await file.text();
   const kind = JSON.parse(text.replace(/^\uFEFF/, ""))?.format;
@@ -361,6 +432,8 @@ find("form").addEventListener("submit", event => {
 find("cancel").addEventListener("click", () => dialog.close());
 dialog.addEventListener("close", () => { if (!dialog.open && invoking?.isConnected) invoking.focus(); });
 find("settings").addEventListener("click", settings);
+find("import").hidden = isDemo;
+if (isDemo) find("preview-notice").hidden = false;
 find("import").addEventListener("click", () => input.click());
 input.addEventListener("change", async () => {
   const [file] = input.files;
@@ -374,13 +447,41 @@ window.addEventListener("popstate", render);
 render();
 if (loadError) announce(loadError);
 const requested = state.tasks.find(task => task.id === query().get("task"));
-if (requested && query().get("open") === "primary") {
+if (requested && query().get("diagnostics") !== "1" && query().get("open") === "primary") {
   const first = targetsFor(state, requested)[0];
   if (first) {
     remember(requested);
     location.replace(first.url);
   }
 }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() =>
-  announce("离线准备未完成。请确认当前通过 HTTPS 或本机地址访问。"));
-else if (!window.isSecureContext) announce("当前不是安全访问环境，工作台离线缓存不可用。");
+function checkController(whenCurrent = () => {}) {
+  const controller = navigator.serviceWorker?.controller;
+  if (!controller) return;
+  const channel = new MessageChannel();
+  channel.port1.onmessage = event => {
+    channel.port1.close();
+    if (event.data !== release.build) location.reload();
+    else whenCurrent();
+  };
+  controller.postMessage("release-version", [channel.port2]);
+}
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    checkController(() => { if (query().get("diagnostics") === "1") render(); });
+  });
+  navigator.serviceWorker.register("./sw.js", {updateViaCache:"none"}).then(registration => {
+    const updateNotice = () => {
+      const update = button("更新并重开", () => registration.waiting?.postMessage("activate-release"), "subtle");
+      find("message").replaceChildren(document.createTextNode("新版本已就绪。 "), update);
+    };
+    checkController();
+    if (registration.waiting) updateNotice();
+    registration.addEventListener("updatefound", () => {
+      const worker = registration.installing;
+      worker?.addEventListener("statechange", () => {
+        if (worker.state === "installed" && navigator.serviceWorker.controller) updateNotice();
+      });
+    });
+  }).catch(() => announce("离线准备未完成。请确认当前通过 HTTPS 或本机地址访问。"));
+} else if (!window.isSecureContext) announce("当前不是安全访问环境，工作台离线缓存不可用。");
