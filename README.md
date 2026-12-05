@@ -19,7 +19,7 @@
 
 ## 外观与本地数据
 
-设置里可以选择「暖调纸感」「自然森系」「现代拼色」「深色玻璃」，切换紧凑和舒适密度，设置「仅桌面显示」「始终悬浮」「贴边自动隐藏」及登录 Windows 自启。仅桌面模式根据 Windows 前台状态隐藏和恢复，快捷键随时可以唤出。
+设置里可以选择「暖调纸感」「自然森系」「现代拼色」「深色玻璃」「玫瑰画册」，切换紧凑和舒适密度，设置「仅桌面显示」「始终悬浮」「贴边自动隐藏」及登录 Windows 自启。仅桌面模式根据 Windows 前台状态隐藏和恢复，快捷键随时可以唤出。个人推荐在设置中选择「玫瑰画册」与「舒适」。
 
 任务、扩展配对信息和生成的工作区保存在 `%LOCALAPPDATA%\OneClick`。旧版的网页与源码断点可以继续读取。每个场景的布局由预设或显式保存的自定义位置决定。
 
@@ -31,4 +31,4 @@ py -3.13 -m venv .venv
 .venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-[设计规范](docs/DESIGN_SYSTEM.md) · [产品需求](docs/PRODUCT_REQUIREMENTS.md) · [架构](docs/ARCHITECTURE.md) · [实机测试](docs/TEST_REPORT_STAGE35.md) · [阶段交接](docs/HANDOFF.md)
+[设计规范](docs/DESIGN_SYSTEM.md) · [产品需求](docs/PRODUCT_REQUIREMENTS.md) · [架构](docs/ARCHITECTURE.md) · [实机测试](docs/TEST_REPORT_STAGE35.md) · [DesignDNA 收尾验收](docs/TEST_REPORT_DESIGNDNA.md) · [跨端最小方案](docs/CROSS_DEVICE_PLAN.md) · [阶段交接](docs/HANDOFF.md)

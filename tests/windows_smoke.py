@@ -14,10 +14,10 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 from uuid import uuid4
 
-from PySide6.QtCore import QEventLoop, QTimer, Qt
+from PySide6.QtCore import QEventLoop, QPoint, QTimer, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtGui import QCursor
-from PySide6.QtWidgets import QApplication, QLabel
+from PySide6.QtWidgets import QApplication, QLabel, QToolTip
 
 from oneclick import windows
 from oneclick.storage import Store, atomic_json
@@ -78,18 +78,26 @@ class TestPages:
 
 def click_native(button, launcher):
     """Send an OS click only when it will hit our actual QA launcher."""
+    center = button.rect().center()
+    offsets = (0, -(button.width() // 4), button.width() // 4)
+    targets = [button.mapToGlobal(center + QPoint(offset, 0)) for offset in offsets]
     original = QCursor.pos()
-    QCursor.setPos(button.mapToGlobal(button.rect().center()))
-    QTest.qWait(55)
+    QToolTip.hideText()
+    launcher.raise_()
+    launcher.activateWindow()
     point = w.POINT()
-    windows.user.GetCursorPos(ct.byref(point))
-    actual = windows.user.WindowFromPoint(point)
-    if not actual or windows.user.GetAncestor(actual, 2) != int(launcher.winId()):
+    for target in targets:
+        QCursor.setPos(target)
+        QTest.qWait(60)
+        windows.user.GetCursorPos(ct.byref(point))
+        actual = windows.user.WindowFromPoint(point)
+        if actual and windows.user.GetAncestor(actual, 2) == int(launcher.winId()):
+            break
+    else:
         QCursor.setPos(original)
         raise AssertionError("Native QA click target is obstructed.")
     try:
         windows.user.mouse_event(0x0002, 0, 0, 0, 0)
-        QTest.qWait(20)
         windows.user.mouse_event(0x0004, 0, 0, 0, 0)
         QTest.qWait(120)
     finally:

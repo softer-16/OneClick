@@ -11,6 +11,7 @@ from uuid import uuid4
 
 
 from .layout import clean_layout
+from .themes import THEMES
 
 ROOT = Path(__file__).resolve().parents[1]
 KINDS = {"web": "LeetCode 学习", "code": "本地源码学习"}
@@ -213,7 +214,7 @@ def appearance_options(data):
     size, opacity = data.get("size"), data.get("opacity")
     hotkeys = data.get("hotkeys") if isinstance(data.get("hotkeys"), dict) else {}
     return {
-        "theme": theme if theme in ("lilac", "graphite", "paper", "forest") else "paper",
+        "theme": theme if isinstance(theme, str) and theme in THEMES else "paper",
         "density": data.get("density") if data.get("density") in ("compact", "comfortable") else "compact",
         "mode": data.get("mode") if data.get("mode") in ("always", "desktop", "edge") else None,
         "edge": data.get("edge") if data.get("edge") in ("auto", "left", "right") else "auto",

@@ -1,12 +1,13 @@
 """The floating launcher and its local task editor."""
 
+from html import escape
 from pathlib import Path
 from threading import Event
 from time import monotonic
 from urllib.parse import urlsplit
 
-from PySide6.QtCore import QEasingCurve, QPoint, QPropertyAnimation, QThread, QTimer, Qt, Signal
-from PySide6.QtGui import QCursor, QGuiApplication
+from PySide6.QtCore import QEasingCurve, QPoint, QPointF, QRectF, QPropertyAnimation, QThread, QTimer, Qt, Signal
+from PySide6.QtGui import QColor, QCursor, QGuiApplication, QPainter, QPen
 from PySide6.QtWidgets import (
     QApplication, QBoxLayout, QDialog, QFrame, QGraphicsOpacityEffect, QHBoxLayout, QInputDialog, QLabel, QLayout,
     QMenu, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget,
@@ -34,6 +35,53 @@ def label(text="", role=""):
     widget.setTextFormat(Qt.TextFormat.PlainText)
     widget.setObjectName(role)
     return widget
+
+
+class TaskText(QLabel):
+    def __init__(self, text, role, elide=Qt.TextElideMode.ElideRight):
+        super().__init__(text)
+        self.setObjectName(role)
+        self.elide = elide
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+    def paintEvent(self, _event):
+        painter = QPainter(self)
+        painter.setPen(self.palette().color(self.foregroundRole()))
+        area = self.contentsRect()
+        line = self.fontMetrics().elidedText(self.text(), self.elide, area.width())
+        painter.drawText(area, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, line)
+
+
+class TaskIcon(QWidget):
+    paths = {
+        "web": (((4,5),(4,15),(14,15),(14,10)), ((8,4),(15,4),(15,10)), ((8,11),(15,4))),
+        "code": (((6,5),(2,9),(6,13)), ((12,5),(16,9),(12,13)), ((10,4),(8,14))),
+        "file": (((4,2),(10,2),(14,6),(14,16),(4,16),(4,2)), ((10,2),(10,6),(14,6)),
+                 ((7,9),(11,9)), ((7,12),(11,12))),
+        "chat": (((3,4),(15,4),(15,12),(8,12),(4,15),(4,12),(3,12),(3,4)), ((6,8),(12,8))),
+        "folder": (((2,5),(7,5),(9,7),(16,7),(16,14),(2,14),(2,5)),),
+        "app": (((2,3),(16,3),(16,15),(2,15),(2,3)), ((2,7),(16,7))),
+    }
+
+    def __init__(self, kind, theme):
+        super().__init__()
+        self.kind = kind
+        self.background, self.ink = map(QColor, badge(theme, kind))
+        self.setFixedSize(32, 32)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+    def paintEvent(self, _event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(self.background)
+        painter.drawRoundedRect(QRectF(self.rect()), 7, 7)
+        painter.translate(7, 7)
+        painter.setPen(QPen(self.ink, 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+                            Qt.PenJoinStyle.RoundJoin))
+        for path in self.paths[self.kind]:
+            painter.drawPolyline([QPointF(x, y) for x, y in path])
 
 
 class Orb(QPushButton):
@@ -178,12 +226,17 @@ class Launcher(QWidget):
         self.failed_layout = False
         panel.addWidget(self.fix_button)
         add = QPushButton("＋ 添加学习场景")
-        add.setObjectName("secondaryAction")
+        add.setObjectName("addScene")
         add_menu = QMenu(add)
         add_menu.addAction("保存我正在做的事情", self.capture_scene)
         add_menu.addAction("手动创建学习场景", lambda: self.edit_task())
         add.setMenu(add_menu)
-        panel.addWidget(add)
+        tools = QFrame()
+        tools.setObjectName("taskTools")
+        tool_row = QHBoxLayout(tools)
+        tool_row.setContentsMargins(3, 2, 3, 2)
+        tool_row.addWidget(add)
+        panel.addWidget(tools)
 
         self.toast = label("", "status")
         self.toast.setWindowFlags(
@@ -385,16 +438,27 @@ class Launcher(QWidget):
             if state is None:
                 continue
             if item["type"] == "code":
-                return f"{Path(state['project']).name} · {Path(state['file']).name} 第 {state['line']} 行"
+                return f"{Path(state['file']).name} 第 {state['line']} 行"
             if item["type"] in WEB_TYPES:
                 address = urlsplit(state["url"])
-                return state.get("title", "").strip() or (address.hostname or "") + address.path
+                return " ".join(state.get("title", "").split()) or (address.hostname or "") + address.path
         if ordered:
             primary = ordered[0]
             if primary["type"] == "code":
-                return f"{Path(primary['project']).name} · {Path(primary['file']).name} 第 {primary['line']} 行"
+                return f"{Path(primary['file']).name} 第 {primary['line']} 行"
             return describe(primary)
         return ""
+
+    def task_detail(self, task):
+        config = task["devices"]["windows"]
+        roles = dict.fromkeys(TYPES[item["type"]] for item in task["resources"])
+        detail = "、".join(roles)
+        split = config["split"]
+        if config["layout"] == "split" and len(split["pair"]) == 2:
+            ratio = split["ratio"]
+            description = "自定义布局" if split["custom"] else f"{ratio}:{100-ratio} 分屏"
+            detail = f"{detail} · {description}"
+        return detail
 
     def refresh_tasks(self):
         body = QWidget()
@@ -403,13 +467,17 @@ class Launcher(QWidget):
         rows.setContentsMargins(0, 0, 0, 0)
         rows.setSpacing(0)
         self.start_buttons = []
-        height = ROW_HEIGHTS[self.appearance["density"]]
+        density = self.appearance["density"]
+        height = ROW_HEIGHTS[density]
         for task in self.ordered_tasks():
             start = QPushButton()
             start.setObjectName("taskAction")
             start.setFixedHeight(height)
             start.setAccessibleName("启动 " + task["name"])
-            start.setAccessibleDescription(self.summary_for(task))
+            summary = self.summary_for(task)
+            detail = self.task_detail(task)
+            start.setAccessibleDescription("，".join((summary, detail)))
+            start.setToolTip("<qt>" + "<br>".join(map(escape, (task["name"], summary, detail))) + "</qt>")
             start.setCursor(Qt.CursorShape.PointingHandCursor)
             start.setEnabled(self.worker is None)
             start.clicked.connect(lambda _checked=False, selected=task: self.start_task(selected))
@@ -422,26 +490,16 @@ class Launcher(QWidget):
             kind = task.get("icon", "auto")
             if kind == "auto":
                 kind = next((item["type"] for item in task["resources"] if item["type"] != "chat"), "chat")
-            symbol = {"web":"↗","code":"‹›","file":"≡","chat":"…","folder":"▱","app":"◇"}[kind]
-            swatch = label(symbol)
-            swatch.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            swatch.setFixedSize(31, 31)
-            background, ink = badge(self.appearance["theme"], kind)
-            swatch.setStyleSheet(f"background:{background};color:{ink};border-radius:8px;font:bold 18px 'Segoe UI';")
-            row.addWidget(swatch)
+            row.addWidget(TaskIcon(kind, self.appearance["theme"]))
             words = QVBoxLayout()
-            words.setSpacing(1)
-            title = label(task["name"], "taskTitle")
-            summary = label(self.summary_for(task), "taskSummary")
-            for child in (title, summary):
-                child.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-                child.setToolTip(child.text())
-                child.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-                words.addWidget(child)
+            words.setSpacing(0)
+            words.addWidget(TaskText(task["name"], "taskTitle"))
+            words.addWidget(TaskText(summary, "taskSummary", Qt.TextElideMode.ElideMiddle))
+            if density == "comfortable":
+                words.addWidget(TaskText(detail, "taskMeta"))
             row.addLayout(words, 1)
             arrow = label("›", "taskArrow")
-            for child in (swatch, arrow):
-                child.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            arrow.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
             row.addWidget(arrow)
             rows.addWidget(start)
             self.start_buttons.append(start)
