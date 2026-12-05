@@ -1,0 +1,45 @@
+name: Deploy iPad public preview
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ipad/**'
+      - 'examples/portable.json'
+      - 'tools/build_ipad_pages.py'
+      - '.github/workflows/ipad-pages.yml'
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: oneclick-ipad-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build public demo artifact
+        run: python3 tools/build_ipad_pages.py site "$GITHUB_SHA"
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish artifact
+        id: deployment
+        uses: actions/deploy-pages@v4
