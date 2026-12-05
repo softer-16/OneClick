@@ -3,7 +3,7 @@
 
 ## 阶段 4.1 | GitHub Pages 和入口验证
 
-- GitHub Actions 仅发布同版本 iPad 静态外壳与公开示例。HTTPS 首访、刷新、离线恢复及子路径设置经过浏览器验收。证据和实际提交见 [部署报告](TEST_REPORT_STAGE41.md)。
+- GitHub Actions 仅发布同版本 iPad 静态外壳与公开示例。HTTPS 首访、子路径、刷新、离线重开及线上版本迁移经过浏览器验收。证据和实际提交见 [部署报告](TEST_REPORT_STAGE41.md)。
 - Apple 公开资料确认独立网页 App 和浏览器分别存储。公开预览含示例及入口诊断，真机阶段区分固定链接和现有数据容器中的动态任务链接。[iPad 逐步验收](IPAD_STAGE41.md)
 
 

@@ -25,3 +25,7 @@ $env:ONECLICK_QA_PUBLIC_URL = 'https://softer-16.github.io/OneClick/'
 ## 首次实际部署
 
 GitHub Pages 采用 Actions 来源，HTTPS 已强制启用。运行 [47519934375](https://github.com/softer-16/OneClick/actions/runs/47519934375) 完成且结论为 success，发布提交为 [280749e](https://github.com/softer-16/OneClick/commit/280749e074b97dbe76e347a82bb77609e1bd0cd2)。在真实 [HTTPS 预览地址](https://softer-16.github.io/OneClick/) 上，从新 Chromium 配置确认安全上下文、返回当前版本 HTML、manifest 与安装图标请求成功、Service Worker 仅控制 `/OneClick/`。随后测得改题后原入口仍可解析、独立浏览器上下文显示回退页、断网仍可刷新工作台。外部学习站点在浏览器测试中使用受控响应，设备容器及导航需真机验收。
+
+## 线上版本迁移
+
+第二次部署对应提交 [dafeb8a](https://github.com/softer-16/OneClick/commit/dafeb8a5365da0ec2a95904dad3a86774b1bbcbb)，[Actions 运行 47520275904](https://github.com/softer-16/OneClick/actions/runs/47520275904) 已成功完成。保留已更换示例题目的旧版 Chromium 窗口，等待同一 HTTPS 地址的 HTML、Service Worker 和 manifest 更新。当窗口重新加载且新 worker 仍在等待时，旧版页面和资源继续完整运行。选择「检查并更新」后，浏览器切换到新版本。断网重开仍加载新版，并保留更换后的示例题目及同 origin 的无关测试缓存。iPad 的相同操作待真机验收。

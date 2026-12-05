@@ -3,7 +3,7 @@
 
 ## 阶段 4.1 · iPad 公开预览
 
-[OneClick 公开预览](https://softer-16.github.io/OneClick/) 已通过 GitHub Pages Actions 发布。任务和题目选择仅限公开示例。Safari 首访再到安装、Dock、小组件与动态续接，按 [步骤 A–H](IPAD_STAGE41.md) 完成。A 已可开始，真机记录仍待用户。两个浏览器上下文的存储差异、缓存及 HTTPS 测试见 [阶段 4.1 验收](TEST_REPORT_STAGE41.md)。
+[OneClick 公开预览](https://softer-16.github.io/OneClick/) 已通过 GitHub Pages Actions 发布。任务和题目选择仅限公开示例。Safari 首访再到安装、Dock、小组件与动态续接，按 [步骤 A–H](IPAD_STAGE41.md) 完成。A 已可开始，真机记录仍待用户。两个浏览器上下文的存储差异、HTTPS 与线上缓存迁移测试见 [阶段 4.1 验收](TEST_REPORT_STAGE41.md)。
 
 
 
