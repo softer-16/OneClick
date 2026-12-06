@@ -1,6 +1,8 @@
 
 # OneClick iPad 公开预览与真机验收
 
+> 历史记录。系统小组件、本机启动文件、旧直达链接迁移与重新进入工作台，请使用 [阶段 4.2](IPAD_STAGE42.md)。
+
 面向示例试用的预览地址为 [OneClick 公开预览](https://softer-16.github.io/OneClick/)。登记部署结果与实测证据见 [阶段 4.1 报告](TEST_REPORT_STAGE41.md)。
 
 ## 逐步验收

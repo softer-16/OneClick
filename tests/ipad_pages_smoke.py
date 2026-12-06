@@ -77,10 +77,19 @@ def check(browser, base, *, switch=None):
         assert fields == ["density", "enabled", "nextProblem", "recent", "theme"]
 
         route_tab = active.new_page()
-        route_tab.goto(direct, wait_until="commit")
-        route_tab.wait_for_url(alternate)
+        route_tab.goto(direct)
+        assert route_tab.url == base
+        expect(route_tab.get_by_role("link", name="网页 · leetcode.com")).to_have_attribute("href", alternate)
+        assert route_tab.get_by_role("link", name="教学对话", exact=False).count() == 0
+        route_tab.get_by_role("button", name="导出小组件配置").click()
+        with route_tab.expect_download() as result:
+            route_tab.get_by_role("button", name="保存配置").click()
+        assert result.value.suggested_filename == f"oneclick-{EXERCISE}.json"
+        assert json.loads(result.value.path().read_bytes()) == {"study":alternate, "chat":""}
+        route_tab.reload()
+        expect(route_tab.locator(".scene")).to_have_count(3)
         route_tab.close()
-        absent.reload()
+        absent.goto(diagnostics)
         expect(absent.get_by_text("当前容器中的示例任务 · 未找到")).to_be_visible()
 
         active.set_offline(True)
@@ -130,7 +139,8 @@ def run():
     online = os.environ.get("ONECLICK_QA_PUBLIC_URL")
     proxy = os.environ.get("ONECLICK_QA_PROXY")
     with sync_playwright() as tool:
-        browser = tool.chromium.launch(channel="chromium", proxy={"server":proxy} if proxy else None)
+        browser = tool.chromium.launch(channel="chromium", proxy={"server":proxy} if proxy else None,
+                                       downloads_path=Path.cwd() / ".qa" / "pages-downloads")
         if online:
             return check(browser, online)
         with TemporaryDirectory() as folder:

@@ -11,8 +11,7 @@ function project({enabled, nextProblem, theme, density, recent} = {}) {
   const tasks = enabled === true ? release.examples : [];
   const device = {};
   for (const task of tasks) {
-    const discussion = task.resources.find(item => item.role === "chat");
-    const urls = discussion ? {[discussion.id]:"https://chatgpt.com/"} : {};
+    const urls = {};
     const isPractice = task.id === practice.id;
     if (isPractice && nextProblem === true) urls[task.resources[0].id] = alternate;
     device[task.id] = {urls, first:null, mode:"primary",

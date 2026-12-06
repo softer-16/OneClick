@@ -26,7 +26,7 @@ def run(output):
     with ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=ROOT / "ipad")) as server, sync_playwright() as tool:
         base = f"http://127.0.0.1:{server.server_port}/"
         thread = Thread(target=server.serve_forever, daemon=True)
-        browser = tool.chromium.launch(channel='chromium', headless=True)
+        browser = tool.chromium.launch(channel='chromium', headless=True, downloads_path=output)
         thread.start()
         context = browser.new_context(viewport={"width":1194,"height":834}, device_scale_factor=1,
                                       is_mobile=True, has_touch=True, accept_downloads=True, color_scheme="light")
@@ -85,17 +85,50 @@ def run(output):
             page.get_by_role("button", name="编辑场景").click()
             addresses = preview.get_by_label("此设备的地址")
             new_url = "https://leetcode.com/problems/merge-sorted-array/"
-            chat_url = "https://chatgpt.com/"
+            chat_url = "https://chatgpt.com/c/00000000-0000-4000-8000-000000000001"  # Synthetic fixture, intercepted above.
             preview.get_by_label("场景名称").fill("LeetCode · 算法练习")
             addresses.nth(0).fill(new_url)
             addresses.nth(1).fill(chat_url)
             preview.get_by_label("此设备的学习位置").fill("合并两个有序数组")
             preview.get_by_role("button", name="保存").click()
             expect(page.get_by_text("合并两个有序数组")).to_be_visible()
+            def shortcut_config():
+                page.get_by_role("button", name="导出小组件配置").click()
+                with page.expect_download() as result:
+                    preview.get_by_role("button", name="保存配置").click()
+                return result.value.suggested_filename, json.loads(result.value.path().read_bytes())
+
+            filename, config = shortcut_config()
+            assert filename == f"oneclick-{task['id']}.json"
+            assert config == {"study":new_url, "chat":chat_url}
             target(lambda: page.get_by_role("link", name="教学对话 · chatgpt.com", exact=False).click(), chat_url)
-            page.goto(direct, wait_until="commit")
-            page.wait_for_url(new_url)
+            page.goto(direct)
+            expect(page.get_by_role("heading", name="LeetCode · 算法练习")).to_be_visible()
+            assert page.url == base
+            target(lambda: page.get_by_role("link", name="网页 · leetcode.com").click(), new_url)
+            page.evaluate("""() => {
+                Object.defineProperty(document, "visibilityState", {configurable:true, value:"hidden"});
+                document.dispatchEvent(new Event("visibilitychange"));
+                Object.defineProperty(document, "visibilityState", {configurable:true, value:"visible"});
+                document.dispatchEvent(new Event("visibilitychange"));
+                delete document.visibilityState;
+            }""")
+            expect(page.locator(".scene")).to_have_count(3)
+            other = tasks[1]
+            target(lambda: page.get_by_role("link", name=other["name"], exact=False).click(), other["resources"][0]["link"])
+            assert page.url == base
+            page.evaluate('window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted:true}))')
+            expect(page.locator(".scene")).to_have_count(3)
+            page.goto(route)
+            page.get_by_role("button", name="编辑场景").click()
+            addresses.nth(0).fill(task["resources"][0]["link"])
+            preview.get_by_role("button", name="保存").click()
+            updated_name, updated_config = shortcut_config()
+            assert updated_name == filename
+            assert updated_config == {"study":task["resources"][0]["link"], "chat":chat_url}
             proof["stableRouteAfterUpdate"] = True
+            proof["shortcutFileKeepsNameAfterUpdate"] = True
+            proof["foregroundAndHistoryRestoreShowTaskList"] = True
             proof["separateTeachingLaunch"] = True
 
             page.goto(base)
@@ -123,7 +156,7 @@ def run(output):
             with page.expect_download() as download:
                 preview.get_by_role("button", name="导出已选场景").click()
             exported = json.loads(download.value.path().read_bytes())
-            assert exported["tasks"][0]["resources"][0]["link"] == new_url
+            assert exported["tasks"][0]["resources"][0]["link"] == updated_config["study"]
             assert "chatgpt.com" not in json.dumps(exported)
             assert "device" not in exported
             page.locator("#transfer-file").set_input_files(FIXTURE)

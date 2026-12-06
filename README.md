@@ -3,7 +3,7 @@
 
 ## iPad 公开预览
 
-[用 iPad Safari 打开 OneClick](https://softer-16.github.io/OneClick/) 即可体验三个公开示例。安装、Dock 和系统快捷指令的顺序见 [iPad 真机验收](docs/IPAD_STAGE41.md)。
+[用 iPad Safari 打开 OneClick](https://softer-16.github.io/OneClick/) 即可体验三个公开示例。用 [阶段 4.2 配置步骤](docs/IPAD_STAGE42.md) 为任务设置系统快捷指令小组件，测试学习资料与私有 GPT 对话的分屏。公网仅提供示例，iPad 上的双开及并排需按设备验收。
 
 
 

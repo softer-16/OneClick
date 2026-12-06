@@ -15,6 +15,7 @@ try { state = isDemo ? readDemo() : readDevice(); } catch {
 }
 let onConfirm;
 let invoking;
+let entryId = null;
 const symbols = {web:"↗", chat:"···", code:"‹/›", file:"≡", folder:"▱", app:"▦"};
 const query = () => new URLSearchParams(location.search);
 const has = (object, key) => Object.hasOwn(object, key);
@@ -87,17 +88,16 @@ function remember(task) {
   } catch { announce("当前入口可打开，但本机进度无法保存。"); }
 }
 
-function taskLink(task, auto = false) {
+function taskLink(task) {
   const url = new URL("./", location.href);
   url.searchParams.set("task", task.id);
-  if (auto) url.searchParams.set("open", "primary");
   return url.href;
 }
 
 function enter(task) {
   const first = targetsFor(state, task)[0];
   if (first && configFor(state, task).mode === "primary") window.open(first.url, "_blank", "noopener,noreferrer");
-  history.pushState(null, "", taskLink(task));
+  entryId = task.id;
   remember(task);
   render();
 }
@@ -120,13 +120,13 @@ function sceneCard(task) {
   return element;
 }
 
-function copyTask(task, auto) {
-  const url = taskLink(task, auto);
+function copyTask(task) {
+  const url = taskLink(task);
   const fallback = () => {
     openDialog("任务链接", "关闭", () => {});
     const control = field(url);
     control.readOnly = true;
-    content.append(label("复制这个链接到快捷指令", control));
+    content.append(label("复制场景详情链接", control));
     control.select();
   };
   navigator.clipboard?.writeText ? navigator.clipboard.writeText(url)
@@ -146,7 +146,10 @@ function renderEntry(task) {
     const item = link(roles[resource.role] + " · " + address.hostname, resource.url, index ? "action" : "action primary");
     item.target = "_blank";
     item.rel = "noopener noreferrer";
-    item.addEventListener("click", () => remember(task));
+    item.addEventListener("click", () => {
+      // Let the link open its external context before re-rendering the launcher.
+      setTimeout(() => remember(task), 0);
+    });
     item.append(node("span", "↗"));
     resourceList.append(item);
   });
@@ -161,8 +164,10 @@ function renderEntry(task) {
       catch { announce("此容器目前无法保存示例设置。"); }
     }, "subtle"));
   }
-  actions.append(button("复制场景链接", () => copyTask(task, false)));
-  if (targets.length) actions.append(button("复制直接启动链接", () => copyTask(task, true)));
+  actions.append(button("复制场景链接", () => copyTask(task)));
+  if (targets.some(item => item.role !== "chat")) {
+    actions.append(button("导出小组件配置", () => exportShortcut(task), "subtle"));
+  }
   entry.append(actions);
   workspace.append(heading, entry);
 }
@@ -196,8 +201,8 @@ function render() {
   document.documentElement.dataset.theme = state.theme;
   document.documentElement.dataset.density = state.density;
   workspace.replaceChildren();
-  const id = query().get("task");
-  if (query().get("diagnostics") === "1") { diagnostics(id); return; }
+  if (query().get("diagnostics") === "1") { diagnostics(query().get("task")); return; }
+  const id = entryId;
   if (isId(id)) {
     const task = state.tasks.find(item => item.id === id);
     if (task) { renderEntry(task); return; }
@@ -207,7 +212,12 @@ function render() {
     const actions = node("div", "", "actions");
     actions.append(link("入口诊断", diagnosticLink(id), "action"), link("返回工作台", "./", "action"));
     const sample = isDemo && release.examples.find(item => item.id === id);
-    if (sample) actions.append(link("打开固定公开示例", sample.resources[0].link, "action"));
+    if (sample) {
+      const fallback = link("打开固定公开示例", sample.resources[0].link, "action");
+      fallback.target = "_blank";
+      fallback.rel = "noopener noreferrer";
+      actions.append(fallback);
+    }
     missing.append(actions);
     workspace.append(missing);
     return;
@@ -293,7 +303,7 @@ function edit(task) {
     const recent = state.recent === task.id ? null : state.recent;
     try {
       save({...state, tasks:state.tasks.filter(item => item.id !== task.id), device, recent});
-      history.replaceState(null, "", "./");
+      entryId = null;
       dialog.close();
       render();
     } catch (error) { find("form-error").textContent = error.message; }
@@ -318,6 +328,26 @@ function download(filename, object, limit) {
   anchor.click();
   anchor.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+function exportShortcut(task) {
+  const targets = targetsFor(state, task);
+  const study = targets.find(item => item.role !== "chat");
+  const chat = isDemo ? null : targets.find(item => item.role === "chat");
+  const filename = "oneclick-" + task.id + ".json";
+  openDialog("导出小组件配置", "保存配置", () => {
+    const config = {study:study.url, chat:chat?.url ?? ""};
+    const file = new File([JSON.stringify(config, null, 2) + "\n"], filename, {type:"application/json"});
+    if (navigator.canShare?.({files:[file]})) {
+      navigator.share({files:[file]}).catch(error => {
+        if (error.name !== "AbortError") download(filename, config, maxBytes);
+      });
+    } else download(filename, config, maxBytes);
+  });
+  content.append(node("p", "保存到「我的 iPad」中快捷指令读取的文件夹。换题后保存同名文件并选择替换。"),
+    node("p", filename));
+  if (chat) content.append(node("p", "文件包含教学对话地址。请保存在本机。"));
+  else content.append(node("p", "此配置只打开学习资料。教学对话需要在本机配置。"));
 }
 
 function exportPortable() {
@@ -442,18 +472,34 @@ input.addEventListener("change", async () => {
     try { await importFile(file); } catch (error) { announce("导入失败：" + error.message); }
   }
 });
-window.addEventListener("popstate", render);
+function showWorkspace() {
+  if (query().get("diagnostics") === "1") return;
+  if (query().has("task") || query().has("open")) history.replaceState(null, "", "./");
+  entryId = null;
+  render();
+}
+
+const requested = query();
+if (requested.get("diagnostics") !== "1" && (requested.has("task") || requested.has("open"))) {
+  // A deep link shows its scene once. Reload, restore and the app icon use the workspace URL.
+  entryId = requested.get("task");
+  history.replaceState(null, "", "./");
+}
+window.addEventListener("popstate", showWorkspace);
+window.addEventListener("pageshow", event => {
+  if (event.persisted && !dialog.open) showWorkspace();
+});
+let restoreWorkspace = false;
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") restoreWorkspace = !!entryId && !dialog.open;
+  else if (restoreWorkspace) {
+    restoreWorkspace = false;
+    if (!dialog.open) showWorkspace();
+  }
+});
 
 render();
 if (loadError) announce(loadError);
-const requested = state.tasks.find(task => task.id === query().get("task"));
-if (requested && query().get("diagnostics") !== "1" && query().get("open") === "primary") {
-  const first = targetsFor(state, requested)[0];
-  if (first) {
-    remember(requested);
-    location.replace(first.url);
-  }
-}
 function checkController(whenCurrent = () => {}) {
   const controller = navigator.serviceWorker?.controller;
   if (!controller) return;
