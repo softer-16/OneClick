@@ -6,6 +6,8 @@
 
 MacStories 实验已更正为 iPadOS 26 周期引入窗口位置参数。先在设备确认「打开 App」动作的左／右位置，再测 Safari + ChatGPT App 的深层链接及位置是否都保留。公开预览仅含示例资料，私人链接留在本机。按 [阶段 4.2 配置与验收](IPAD_STAGE42.md) 和 [测试报告](TEST_REPORT_STAGE42.md) 继续。云同步、时间统计与 Windows 功能均未进入本轮开发。
 
+[公网预览](https://softer-16.github.io/OneClick/) 已经上线 `5746b26`。Chromium 通过公网启动器与示例测试，iPad 用户验收仍以 A/B/C 真机结果为准。
+
 
 ## 2026-12-06 · 初始化交接补验
 

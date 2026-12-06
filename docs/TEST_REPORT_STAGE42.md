@@ -13,6 +13,7 @@
 - Windows 41 项 unittest 全部通过。使用工作区内临时目录和 Qt offscreen，实际外部应用窗口未在本轮重测。
 - 检查了 Chromium 渲染的 Rose 舒适横屏与窄窗，另运行竖屏和深色截图验证。现有布局和样式表继续沿用。DesignDNA 的上游 main 复核仍为 [807f904](https://github.com/softer-16/DesignDNA/tree/807f904a104c7708b42c9eb7b1d4cf826e6eedf4/personal-design)，本轮读用户级技能及界面相关参考。
 - 补验修正了新导出改变测试数据后，后续用例仍以旧断点作为预期的问题。浏览器下载改用工作区目录，避免受限临时目录导致的取消。公开预览中原 ChatGPT 首页占位已移除。
+- Pages [部署运行 47628136940](https://github.com/softer-16/OneClick/actions/runs/47628136940) 成功，线上外壳为 `5746b26`。用独立 Chromium 配置在公网 HTTPS 重跑，通过了 manifest 与图标、隔离容器回退、同一详情链接读取更新后的题目、公开 JSON 导出及已缓存站点离线重开。外部学习目标由测试截获，真机验收状态不变。
 
 ## 复跑
 
