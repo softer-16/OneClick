@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "OneClick 网页断点",
   "description": "经你许可后，在 OneClick 启动的标签页自动恢复学习断点。",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "permissions": [
     "activeTab",
     "scripting",

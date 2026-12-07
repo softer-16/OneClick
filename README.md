@@ -26,7 +26,7 @@ Windows 预览双击 [OneClick-iPad.cmd](OneClick-iPad.cmd)，使用 [三种示�
 
 ## 扩展与自动续学
 
-- 从「设置 → 扩展与连接」打开浏览器扩展管理页，加载 `extensions/browser`。已有 OneClick 扩展时，点其扩展卡上的「重新加载」更新到本版。已配对且保留扩展数据的情况下无需重新配对。
+- 从「设置 → 扩展与连接」打开浏览器扩展管理页，加载 `extensions/browser`。已有 OneClick 扩展时，点其扩展卡上的「重新加载」，启用 0.3.6 的滚动恢复修复。已配对且保留扩展数据的情况下无需重新配对。
 - 首次授权时，在 OneClick 扩展中粘贴一次配对码，并对需要自动续学的网站逐个选择「允许此网站自动续学」。任务中开启「自动保存学习进度」。
 - 网页支持保存网址、标题及可获取的滚动位置。VS Code 支持恢复已关联工作区的实际文件和光标。可用 「安装 VS Code 断点扩展」或从交接包手动安装 VSIX。浏览器临时捕获与手动补录继续可用。
 - `Ctrl+Alt+Space` 唤出面板，`Ctrl+Alt+K` 捕获当前学习场景，`Ctrl+Alt+S` 保存学习进度，可在设置里修改。
@@ -45,4 +45,4 @@ py -3.13 -m venv .venv
 .venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-[设计规范](docs/DESIGN_SYSTEM.md) · [产品需求](docs/PRODUCT_REQUIREMENTS.md) · [架构](docs/ARCHITECTURE.md) · [实机测试](docs/TEST_REPORT_STAGE35.md) · [DesignDNA 收尾验收](docs/TEST_REPORT_DESIGNDNA.md) · [跨端最小方案](docs/CROSS_DEVICE_PLAN.md) · [阶段交接](docs/HANDOFF.md)
+[设计规范](docs/DESIGN_SYSTEM.md) · [产品需求](docs/PRODUCT_REQUIREMENTS.md) · [架构](docs/ARCHITECTURE.md) · [Windows 3.6 实机测试](docs/TEST_REPORT_STAGE36.md) · [DesignDNA 收尾验收](docs/TEST_REPORT_DESIGNDNA.md) · [跨端最小方案](docs/CROSS_DEVICE_PLAN.md) · [阶段交接](docs/HANDOFF.md)

@@ -107,22 +107,26 @@ async function restoreScroll(tab, restore) {
   if (!restore) return;
   await chrome.scripting.executeScript({target:{tabId:tab}, args:restore, func:(href, [x,y]) => {
     if (location.href !== href) return;
-    let cancelled = false;
-    const stop = () => { cancelled = true; };
-    const inputs = ["wheel","touchstart","pointerdown","keydown"];
-    for (const event of inputs) addEventListener(event, stop, {passive:true, once:true});
-    const deadline = performance.now() + 2800;
-    const apply = () => {
-      if (!cancelled && location.href === href) {
+    return new Promise((resolve) => {
+      const inputs = ["wheel","touchstart","pointerdown","keydown"];
+      const deadline = performance.now() + 2800;
+      let timer;
+      const finish = () => {
+        clearTimeout(timer);
+        for (const event of inputs) removeEventListener(event, finish);
+        resolve();
+      };
+      const apply = () => {
+        if (location.href !== href) { finish(); return; }
         window.scrollTo({left:x, top:y, behavior:"instant"});
-        if (Math.abs(scrollY - y) > 2 && performance.now() < deadline) {
-          setTimeout(apply, 100);
-          return;
+        if (Math.abs(scrollX - x) > 2 || Math.abs(scrollY - y) > 2) {
+          if (performance.now() < deadline) { timer = setTimeout(apply, 100); return; }
         }
-      }
-      for (const event of inputs) removeEventListener(event, stop);
-    };
-    requestAnimationFrame(apply);
+        finish();
+      };
+      for (const event of inputs) addEventListener(event, finish, {passive:true, once:true});
+      apply();
+    });
   }});
 }
 
@@ -169,7 +173,7 @@ async function pulse(sender) {
   busyTabs.add(tab);
   try {
     const binding = await getBinding(tab);
-    if (!binding || !await isCurrent({...sender.tab, url:sender.url}, binding)) return;
+    if (!binding || binding.restore || !await isCurrent({...sender.tab, url:sender.url}, binding)) return;
     if (binding.mode === "auto" && !await optionalAccess(binding)) return;
     const control = await api("control");
     const target = control.targets.find(item => item.task === binding.task && item.resource === binding.resource);

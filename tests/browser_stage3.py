@@ -181,6 +181,8 @@ def run(out):
                             assert result[0].requested and not result[0].reused
                             a = wait_for(lambda: page_at("/b"))
                             wait_for(lambda: a.evaluate("window.scrollY") >= 670)
+                            a.wait_for_timeout(2400)
+                            wait_for(lambda: state(task_a).get("scroll", [0, 0])[1] >= 670)
                             evidence["relaunch"].append({"round":round_number,"seconds":seconds,
                                                         "path":"/b", "scroll":a.evaluate("scrollY"),
                                                         "taskCardClicks":1, "manualBindingActions":0})
